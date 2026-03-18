@@ -28,6 +28,7 @@ import {
   tasksApi,
   activityApi,
   type ChecklistResult,
+  type Patio,
 } from "@/lib/api";
 import { StatusChip } from "@/components/StatusChip";
 import { ProgressBar } from "@/components/ProgressBar";
@@ -573,6 +574,7 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [reordering, setReordering] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const patioQ = useQuery({ queryKey: ["patio", id], queryFn: () => patiosApi.get(id) });
   const checklistQ = useQuery({
@@ -693,6 +695,32 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
     }
   };
 
+  const handleDelete = () => {
+    Alert.alert(
+      "Eliminar Patio",
+      `¿Estás seguro que deseas eliminar el patio "${patio?.nombre}"? Esta acción no se puede deshacer.`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Eliminar",
+          style: "destructive",
+          onPress: async () => {
+            setDeleting(true);
+            try {
+              await patiosApi.delete(id);
+              qc.invalidateQueries({ queryKey: ["patios"] });
+              qc.invalidateQueries({ queryKey: ["dashboard"] });
+              router.back();
+            } catch (err: any) {
+              Alert.alert("Error", err.message ?? "No se pudo eliminar el patio");
+              setDeleting(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const TABS: { id: Tab; label: string; icon: string }[] = [
     { id: "overview", label: "Resumen", icon: "information-circle-outline" },
     { id: "checklist", label: "Checklist", icon: "checkbox-outline" },
@@ -726,12 +754,24 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
           <StatusChip type="patio" value={patio.status} size="sm" />
         </View>
         {isAdmin && (
-          <TouchableOpacity
-            onPress={() => router.push({ pathname: "/patio/edit", params: { id: patio.id } })}
-            style={styles.editBtn}
-          >
-            <Ionicons name="pencil-outline" size={20} color="rgba(255,255,255,0.8)" />
-          </TouchableOpacity>
+          <View style={{ flexDirection: "row", gap: 4 }}>
+            <TouchableOpacity
+              onPress={() => router.push({ pathname: "/patio/edit", params: { id: patio.id } })}
+              style={styles.editBtn}
+            >
+              <Ionicons name="pencil-outline" size={20} color="rgba(255,255,255,0.8)" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleDelete}
+              disabled={deleting}
+              style={styles.editBtn}
+            >
+              {deleting
+                ? <ActivityIndicator size="small" color="rgba(255,255,255,0.8)" />
+                : <Ionicons name="trash-outline" size={20} color="rgba(255,100,100,0.9)" />
+              }
+            </TouchableOpacity>
+          </View>
         )}
       </View>
 
@@ -739,21 +779,38 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
       <View style={[styles.heroCard, { backgroundColor: C.primary }]}>
         <Text style={styles.heroName} numberOfLines={2}>{patio.nombre}</Text>
         <View style={styles.heroMeta}>
-          <View style={styles.heroMetaItem}>
-            <Ionicons name="layers-outline" size={14} color="rgba(255,255,255,0.6)" />
-            <Text style={styles.heroMetaText}>{patio.fase}</Text>
-          </View>
-          <View style={styles.heroMetaDot} />
-          <View style={styles.heroMetaItem}>
-            <Ionicons name="git-branch-outline" size={14} color="rgba(255,255,255,0.6)" />
-            <Text style={styles.heroMetaText}>{patio.banco}</Text>
-          </View>
+          {patio.fase ? (
+            <>
+              <View style={styles.heroMetaItem}>
+                <Ionicons name="layers-outline" size={14} color="rgba(255,255,255,0.6)" />
+                <Text style={styles.heroMetaText}>{patio.fase}</Text>
+              </View>
+              {patio.banco ? <View style={styles.heroMetaDot} /> : null}
+            </>
+          ) : null}
+          {patio.banco ? (
+            <View style={styles.heroMetaItem}>
+              <Ionicons name="git-branch-outline" size={14} color="rgba(255,255,255,0.6)" />
+              <Text style={styles.heroMetaText}>{patio.banco}</Text>
+            </View>
+          ) : null}
           {patio.responsableNombre && (
             <>
-              <View style={styles.heroMetaDot} />
+              {(patio.fase || patio.banco) && <View style={styles.heroMetaDot} />}
               <View style={styles.heroMetaItem}>
                 <Ionicons name="person-outline" size={14} color="rgba(255,255,255,0.6)" />
                 <Text style={styles.heroMetaText}>{patio.responsableNombre}</Text>
+              </View>
+            </>
+          )}
+          {patio.fechaPlanificada && (
+            <>
+              {(patio.fase || patio.banco || patio.responsableNombre) && <View style={styles.heroMetaDot} />}
+              <View style={styles.heroMetaItem}>
+                <Ionicons name="calendar-outline" size={14} color="rgba(255,255,255,0.6)" />
+                <Text style={styles.heroMetaText}>
+                  {new Date(patio.fechaPlanificada).toLocaleDateString("es-CL", { day: "2-digit", month: "short", year: "numeric" })}
+                </Text>
               </View>
             </>
           )}

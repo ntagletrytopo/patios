@@ -210,9 +210,12 @@ export const patiosApi = {
   },
   get: (id: string) => api.get<Patio>(`/patios/${id}`),
   create: (data: {
-    codigo: string; nombre: string; fase: string; banco: string;
-    poligono?: string; fechaPlanificada?: string; responsableId?: string; observaciones?: string;
+    nombre: string;
+    fechaPlanificada?: string;
+    observaciones?: string;
+    actividades: { catalogoId: string; nombre: string; descripcion?: string | null; duracionDias: number; orden: number }[];
   }) => api.post<Patio>("/patios", data),
+  delete: (id: string) => api.delete<{ ok: boolean }>(`/patios/${id}`),
   update: (id: string, data: Partial<{
     nombre: string; fase: string; banco: string; poligono: string;
     fechaPlanificada: string | null; fechaReal: string | null;

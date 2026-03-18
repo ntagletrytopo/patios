@@ -88,18 +88,26 @@ router.get("/", authMiddleware, async (req: AuthRequest, res) => {
 });
 
 router.post("/", authMiddleware, requireAdmin, async (req: AuthRequest, res) => {
-  const { codigo, nombre, fase, banco, poligono, fechaPlanificada, responsableId, observaciones } = req.body;
-  if (!codigo || !nombre || !fase || !banco) {
-    res.status(400).json({ error: "bad_request", message: "Missing required fields" });
+  const { nombre, fechaPlanificada, observaciones, actividades } = req.body;
+  if (!nombre) {
+    res.status(400).json({ error: "bad_request", message: "El nombre es obligatorio" });
+    return;
+  }
+  if (!Array.isArray(actividades) || actividades.length === 0) {
+    res.status(400).json({ error: "bad_request", message: "Debes seleccionar al menos una actividad" });
     return;
   }
   try {
     const id = generateId();
+    const seq = Math.floor(1000 + Math.random() * 9000);
+    const codigo = `PLB-${seq}`;
+
     await db.insert(patiosTable).values({
-      id, codigo, nombre, fase, banco,
-      poligono: poligono ?? null,
+      id, codigo, nombre,
+      fase: "", banco: "",
+      poligono: null,
       fechaPlanificada: fechaPlanificada ? new Date(fechaPlanificada) : null,
-      responsableId: responsableId ?? null,
+      responsableId: null,
       observaciones: observaciones ?? null,
       status: "planificado",
     });
@@ -114,20 +122,16 @@ router.post("/", authMiddleware, requireAdmin, async (req: AuthRequest, res) => 
       });
     }
 
-    // Auto-create tasks from catalog
-    const catalogo = await db
-      .select()
-      .from(catalogoActividadesTable)
-      .where(eq(catalogoActividadesTable.activo, true))
-      .orderBy(asc(catalogoActividadesTable.orden));
-    for (const actividad of catalogo) {
+    // Create tasks from selected actividades with their durations
+    for (let i = 0; i < actividades.length; i++) {
+      const act = actividades[i] as { catalogoId: string; nombre: string; descripcion?: string; duracionDias: number; orden: number };
       await db.insert(tasksTable).values({
         id: generateId(),
         patioId: id,
-        nombre: actividad.nombre,
-        descripcion: actividad.descripcion ?? null,
-        orden: actividad.orden,
-        duracionDias: 1,
+        nombre: act.nombre,
+        descripcion: act.descripcion ?? null,
+        orden: act.orden ?? i + 1,
+        duracionDias: typeof act.duracionDias === "number" && act.duracionDias > 0 ? act.duracionDias : 1,
         prioridad: "media",
         status: "pendiente",
       });
@@ -137,12 +141,32 @@ router.post("/", authMiddleware, requireAdmin, async (req: AuthRequest, res) => 
       userId: req.userId,
       patioId: id,
       accion: "PATIO_CREATED",
-      descripcion: `Patio ${codigo} - ${nombre} creado`,
+      descripcion: `Patio ${codigo} - ${nombre} creado con ${actividades.length} actividades`,
       estadoNuevo: "planificado",
     });
 
     const patio = await getPatioWithStats(id);
     res.status(201).json(patio);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+router.delete("/:id", authMiddleware, requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const patio = await db.select().from(patiosTable).where(eq(patiosTable.id, req.params.id)).limit(1);
+    if (!patio[0]) {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+    await db.delete(activityLogTable).where(eq(activityLogTable.patioId, req.params.id));
+    await db.delete(evidenceTable).where(eq(evidenceTable.patioId, req.params.id));
+    await db.delete(checklistItemsTable).where(eq(checklistItemsTable.patioId, req.params.id));
+    await db.delete(tasksTable).where(eq(tasksTable.patioId, req.params.id));
+    await db.delete(approvalsTable).where(and(eq(approvalsTable.targetType, "patio"), eq(approvalsTable.targetId, req.params.id)));
+    await db.delete(patiosTable).where(eq(patiosTable.id, req.params.id));
+    res.json({ ok: true });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "server_error" });
