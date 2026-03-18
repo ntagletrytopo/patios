@@ -182,15 +182,29 @@ export interface ActivityLog {
   createdAt: string;
 }
 
+export interface Novedad {
+  id: string;
+  tipo: "actividad" | "mensaje";
+  accion: string;
+  descripcion: string;
+  userId: string | null;
+  patioId: string | null;
+  taskId: string | null;
+  userNombre: string | null;
+  content?: string;
+  createdAt: string;
+}
+
 export interface AdminDashboard {
-  patiosPorEstado: Record<string, number>;
-  tareasTotal: number;
-  tareasCompletadas: number;
-  tareasVencidas: number;
-  patiosAtrasados: number;
-  patiosListosRevision: number;
-  recepcionesParciales: number;
-  ultimosMovimientos: ActivityLog[];
+  kpis: {
+    planificados: number;
+    activos: number;
+    enRevision: number;
+    finalizados: number;
+    atrasados: number;
+    total: number;
+  };
+  novedades: Novedad[];
 }
 
 export interface UserDashboard {

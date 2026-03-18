@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, patiosTable, tasksTable, checklistItemsTable, evidenceTable, activityLogTable, usersTable, approvalsTable, catalogoActividadesTable, userPatiosTable } from "@workspace/db";
+import { db, patiosTable, tasksTable, checklistItemsTable, evidenceTable, activityLogTable, usersTable, approvalsTable, catalogoActividadesTable, userPatiosTable, taskMessagesTable } from "@workspace/db";
 import { eq, and, inArray, asc, notInArray } from "drizzle-orm";
 import { authMiddleware, requireAdmin, generateId, type AuthRequest } from "../lib/auth.js";
 import { logActivity } from "../lib/activity.js";
@@ -139,6 +139,14 @@ router.post("/:id/portfolio", authMiddleware, async (req: AuthRequest, res) => {
       userId: req.userId!,
       patioId: req.params.id,
     }).onConflictDoNothing();
+    // Log the action
+    const patio = await db.select().from(patiosTable).where(eq(patiosTable.id, req.params.id)).limit(1);
+    await logActivity({
+      userId: req.userId!,
+      patioId: req.params.id,
+      accion: "PORTFOLIO_ADD",
+      descripcion: `Patio ${patio[0]?.codigo ?? req.params.id} - ${patio[0]?.nombre ?? ""} agregado a portafolio`,
+    }).catch(() => {});
     res.json({ ok: true });
   } catch (err) {
     console.error(err);
@@ -370,42 +378,71 @@ router.post("/:id/submit-review", authMiddleware, async (req: AuthRequest, res) 
 // Dashboard routes
 router.get("/dashboard/admin", authMiddleware, async (req: AuthRequest, res) => {
   try {
-    const patios = await db.select().from(patiosTable);
-    const tasks = await db.select().from(tasksTable);
-    const activity = await db.select().from(activityLogTable).limit(20);
+    const [patios, tasks, allActivity, allUsers, allMessages] = await Promise.all([
+      db.select().from(patiosTable),
+      db.select().from(tasksTable),
+      db.select().from(activityLogTable),
+      db.select().from(usersTable),
+      db.select().from(taskMessagesTable),
+    ]);
 
-    const userIds = [...new Set(activity.map(a => a.userId).filter(Boolean))] as string[];
-    const users = userIds.length > 0 ? await db.select().from(usersTable).where(inArray(usersTable.id, userIds)) : [];
-    const userMap = Object.fromEntries(users.map(u => [u.id, u.name]));
+    const userMap = Object.fromEntries(allUsers.map(u => [u.id, { name: u.name, role: u.role }]));
+    const ejecucionIds = new Set(allUsers.filter(u => u.role !== "admin").map(u => u.id));
 
-    const patiosPorEstado: Record<string, number> = {};
-    for (const patio of patios) {
-      patiosPorEstado[patio.status] = (patiosPorEstado[patio.status] ?? 0) + 1;
-    }
+    const now = new Date();
 
-    const tareasVencidas = tasks.filter(t =>
-      t.fechaCompromiso && new Date(t.fechaCompromiso) < new Date() &&
-      !["completada", "aprobada"].includes(t.status)
-    ).length;
+    // ── KPIs por estado de patios ───────────────────────────
+    const kpis = {
+      planificados: patios.filter(p => p.status === "planificado").length,
+      activos: patios.filter(p => p.status === "en_ejecucion").length,
+      enRevision: patios.filter(p => p.status === "en_revision").length,
+      finalizados: patios.filter(p => ["entregado", "cerrado", "finalizado"].includes(p.status)).length,
+      atrasados: patios.filter(p =>
+        !["entregado", "cerrado", "finalizado"].includes(p.status) &&
+        p.fechaPlanificada && new Date(p.fechaPlanificada) < now
+      ).length,
+      total: patios.length,
+    };
 
-    const patiosAtrasados = patios.filter(p =>
-      p.fechaPlanificada && new Date(p.fechaPlanificada) < new Date() &&
-      !["entregado", "cerrado"].includes(p.status)
-    ).length;
+    // ── Novedades: activity log de ejecución + mensajes de ejecución ───
+    const taskMap = Object.fromEntries(tasks.map(t => [t.id, t]));
 
-    res.json({
-      patiosPorEstado,
-      tareasTotal: tasks.length,
-      tareasCompletadas: tasks.filter(t => t.status === "completada" || t.status === "aprobada").length,
-      tareasVencidas,
-      patiosAtrasados,
-      patiosListosRevision: patios.filter(p => p.status === "en_revision").length,
-      recepcionesParciales: patios.filter(p => p.status === "entrega_parcial").length,
-      ultimosMovimientos: activity
-        .map(a => ({ ...a, userNombre: a.userId ? userMap[a.userId] ?? null : null }))
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .slice(0, 10),
-    });
+    // Activity log entries from ejecución users
+    const activityNovedades = allActivity
+      .filter(a => !a.userId || ejecucionIds.has(a.userId))
+      .map(a => ({
+        id: `act_${a.id}`,
+        tipo: "actividad" as const,
+        accion: a.accion,
+        descripcion: a.descripcion,
+        userId: a.userId,
+        patioId: a.patioId,
+        taskId: a.taskId,
+        userNombre: a.userId ? (userMap[a.userId]?.name ?? null) : null,
+        createdAt: a.createdAt.toISOString(),
+      }));
+
+    // Messages from ejecución users
+    const messageNovedades = allMessages
+      .filter(m => ejecucionIds.has(m.senderId))
+      .map(m => ({
+        id: `msg_${m.id}`,
+        tipo: "mensaje" as const,
+        accion: "MESSAGE_SENT",
+        descripcion: `Mensaje en "${taskMap[m.taskId]?.nombre ?? 'actividad'}"`,
+        userId: m.senderId,
+        patioId: taskMap[m.taskId]?.patioId ?? null,
+        taskId: m.taskId,
+        userNombre: userMap[m.senderId]?.name ?? null,
+        content: m.content,
+        createdAt: m.createdAt.toISOString(),
+      }));
+
+    const novedades = [...activityNovedades, ...messageNovedades]
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 20);
+
+    res.json({ kpis, novedades });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "server_error" });
