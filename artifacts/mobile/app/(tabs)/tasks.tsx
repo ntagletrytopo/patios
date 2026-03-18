@@ -88,6 +88,7 @@ export default function TasksScreen() {
         horizontal
         showsHorizontalScrollIndicator={false}
         keyExtractor={i => i.value}
+        style={styles.filterScroll}
         contentContainerStyle={styles.filterList}
         renderItem={({ item }) => (
           <Pressable
@@ -111,33 +112,35 @@ export default function TasksScreen() {
         )}
       />
 
-      {isLoading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={C.accent} size="large" />
-        </View>
-      ) : filtered.length === 0 ? (
-        <View style={styles.center}>
-          <Ionicons name="checkmark-circle-outline" size={48} color={C.textMuted} />
-          <Text style={[styles.emptyTitle, { color: C.textSecondary }]}>Sin tareas</Text>
-          <Text style={[styles.emptyDesc, { color: C.textMuted }]}>No hay tareas que coincidan</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={t => t.id}
-          renderItem={({ item }) => (
-            <TaskCard
-              task={item}
-              showPatio
-              onPress={() => router.push({ pathname: "/task/[id]", params: { id: item.id } })}
-            />
-          )}
-          onRefresh={refetch}
-          refreshing={isFetching}
-          contentContainerStyle={{ paddingTop: 8, paddingBottom: isWeb ? 34 : insets.bottom + 90 }}
-          showsVerticalScrollIndicator={false}
-        />
-      )}
+      <View style={styles.content}>
+        {isLoading ? (
+          <View style={styles.center}>
+            <ActivityIndicator color={C.accent} size="large" />
+          </View>
+        ) : filtered.length === 0 ? (
+          <View style={styles.center}>
+            <Ionicons name="checkmark-circle-outline" size={48} color={C.textMuted} />
+            <Text style={[styles.emptyTitle, { color: C.textSecondary }]}>Sin tareas</Text>
+            <Text style={[styles.emptyDesc, { color: C.textMuted }]}>No hay tareas que coincidan</Text>
+          </View>
+        ) : (
+          <FlatList
+            data={filtered}
+            keyExtractor={t => t.id}
+            renderItem={({ item }) => (
+              <TaskCard
+                task={item}
+                showPatio
+                onPress={() => router.push({ pathname: "/task/[id]", params: { id: item.id } })}
+              />
+            )}
+            onRefresh={refetch}
+            refreshing={isFetching}
+            contentContainerStyle={{ paddingTop: 8, paddingBottom: isWeb ? 34 : insets.bottom + 90 }}
+            showsVerticalScrollIndicator={false}
+          />
+        )}
+      </View>
     </View>
   );
 }
@@ -166,9 +169,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
   },
   searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
+  filterScroll: { flexGrow: 0, flexShrink: 0 },
   filterList: { paddingHorizontal: 16, gap: 8, paddingBottom: 12 },
-  filterChip: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20 },
+  filterChip: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, alignSelf: "flex-start" },
   filterText: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  content: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
   emptyDesc: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center" },

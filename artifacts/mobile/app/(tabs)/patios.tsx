@@ -90,6 +90,7 @@ export default function PatiosScreen() {
         horizontal
         showsHorizontalScrollIndicator={false}
         keyExtractor={i => i.value}
+        style={styles.filterScroll}
         contentContainerStyle={styles.filterList}
         renderItem={({ item }) => (
           <Pressable
@@ -113,34 +114,36 @@ export default function PatiosScreen() {
         )}
       />
 
-      {isLoading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={C.accent} size="large" />
-        </View>
-      ) : filtered.length === 0 ? (
-        <View style={styles.center}>
-          <Ionicons name="grid-outline" size={48} color={C.textMuted} />
-          <Text style={[styles.emptyTitle, { color: C.textSecondary }]}>Sin patios</Text>
-          <Text style={[styles.emptyDesc, { color: C.textMuted }]}>
-            {search ? "No hay resultados para la búsqueda" : "No hay patios disponibles"}
-          </Text>
-        </View>
-      ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={p => p.id}
-          renderItem={({ item }) => (
-            <PatioCard
-              patio={item}
-              onPress={() => router.push({ pathname: "/patio/[id]", params: { id: item.id } })}
-            />
-          )}
-          onRefresh={refetch}
-          refreshing={isFetching}
-          contentContainerStyle={{ paddingTop: 8, paddingBottom: isWeb ? 34 : insets.bottom + 90 }}
-          showsVerticalScrollIndicator={false}
-        />
-      )}
+      <View style={styles.content}>
+        {isLoading ? (
+          <View style={styles.center}>
+            <ActivityIndicator color={C.accent} size="large" />
+          </View>
+        ) : filtered.length === 0 ? (
+          <View style={styles.center}>
+            <Ionicons name="grid-outline" size={48} color={C.textMuted} />
+            <Text style={[styles.emptyTitle, { color: C.textSecondary }]}>Sin patios</Text>
+            <Text style={[styles.emptyDesc, { color: C.textMuted }]}>
+              {search ? "No hay resultados para la búsqueda" : "No hay patios disponibles"}
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            data={filtered}
+            keyExtractor={p => p.id}
+            renderItem={({ item }) => (
+              <PatioCard
+                patio={item}
+                onPress={() => router.push({ pathname: "/patio/[id]", params: { id: item.id } })}
+              />
+            )}
+            onRefresh={refetch}
+            refreshing={isFetching}
+            contentContainerStyle={{ paddingTop: 8, paddingBottom: isWeb ? 34 : insets.bottom + 90 }}
+            showsVerticalScrollIndicator={false}
+          />
+        )}
+      </View>
     </View>
   );
 }
@@ -179,9 +182,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Inter_400Regular",
   },
+  filterScroll: { flexGrow: 0, flexShrink: 0 },
   filterList: { paddingHorizontal: 16, gap: 8, paddingBottom: 12 },
-  filterChip: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20 },
+  filterChip: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, alignSelf: "flex-start" },
   filterText: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  content: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
   emptyDesc: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center" },
