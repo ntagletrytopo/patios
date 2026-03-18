@@ -1,22 +1,36 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Patios de Perforación API - Minera Los Pelambres
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication operations
+  - name: users
+    description: User management
+  - name: patios
+    description: Patio management
+  - name: tasks
+    description: Task management
+  - name: checklist
+    description: Checklist operations
+  - name: evidence
+    description: Evidence management
+  - name: approvals
+    description: Approval workflow
+  - name: activity
+    description: Activity log
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +38,545 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login with credentials
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: List all users
+      responses:
+        "200":
+          description: Users list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Create a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /users/{id}:
+    get:
+      operationId: getUser
+      tags: [users]
+      summary: Get user by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    patch:
+      operationId: updateUser
+      tags: [users]
+      summary: Update user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /patios:
+    get:
+      operationId: listPatios
+      tags: [patios]
+      summary: List patios
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/PatioStatus"
+        - name: assignedTo
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Patios list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Patio"
+    post:
+      operationId: createPatio
+      tags: [patios]
+      summary: Create a patio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePatioRequest"
+      responses:
+        "201":
+          description: Patio created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Patio"
+
+  /patios/{id}:
+    get:
+      operationId: getPatio
+      tags: [patios]
+      summary: Get patio by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Patio
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatioDetail"
+    patch:
+      operationId: updatePatio
+      tags: [patios]
+      summary: Update patio
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePatioRequest"
+      responses:
+        "200":
+          description: Patio updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Patio"
+
+  /patios/{id}/submit-review:
+    post:
+      operationId: submitPatioForReview
+      tags: [patios]
+      summary: Submit patio for review
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitReviewRequest"
+      responses:
+        "200":
+          description: Submitted for review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Patio"
+
+  /tasks:
+    get:
+      operationId: listTasks
+      tags: [tasks]
+      summary: List tasks
+      parameters:
+        - name: patioId
+          in: query
+          schema:
+            type: string
+        - name: assignedTo
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/TaskStatus"
+      responses:
+        "200":
+          description: Tasks list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Task"
+    post:
+      operationId: createTask
+      tags: [tasks]
+      summary: Create a task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTaskRequest"
+      responses:
+        "201":
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+
+  /tasks/{id}:
+    get:
+      operationId: getTask
+      tags: [tasks]
+      summary: Get task by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+    patch:
+      operationId: updateTask
+      tags: [tasks]
+      summary: Update task
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTaskRequest"
+      responses:
+        "200":
+          description: Task updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+
+  /tasks/{id}/submit-review:
+    post:
+      operationId: submitTaskForReview
+      tags: [tasks]
+      summary: Submit task for review
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitReviewRequest"
+      responses:
+        "200":
+          description: Submitted for review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+
+  /patios/{patioId}/checklist:
+    get:
+      operationId: getChecklist
+      tags: [checklist]
+      summary: Get checklist for patio
+      parameters:
+        - name: patioId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Checklist items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChecklistItem"
+
+  /patios/{patioId}/checklist/{itemId}:
+    patch:
+      operationId: updateChecklistItem
+      tags: [checklist]
+      summary: Update checklist item
+      parameters:
+        - name: patioId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateChecklistItemRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChecklistItem"
+
+  /evidence:
+    get:
+      operationId: listEvidence
+      tags: [evidence]
+      summary: List evidence
+      parameters:
+        - name: patioId
+          in: query
+          schema:
+            type: string
+        - name: taskId
+          in: query
+          schema:
+            type: string
+        - name: checklistItemId
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Evidence list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Evidence"
+    post:
+      operationId: uploadEvidence
+      tags: [evidence]
+      summary: Upload evidence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadEvidenceRequest"
+      responses:
+        "201":
+          description: Evidence uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Evidence"
+
+  /approvals:
+    get:
+      operationId: listApprovals
+      tags: [approvals]
+      summary: List pending approvals
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ApprovalStatus"
+      responses:
+        "200":
+          description: Approvals list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Approval"
+    post:
+      operationId: createApproval
+      tags: [approvals]
+      summary: Create approval decision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateApprovalRequest"
+      responses:
+        "201":
+          description: Approval created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+
+  /activity:
+    get:
+      operationId: listActivity
+      tags: [activity]
+      summary: List activity log
+      parameters:
+        - name: patioId
+          in: query
+          schema:
+            type: string
+        - name: taskId
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Activity log
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityLog"
+
+  /dashboard/admin:
+    get:
+      operationId: getAdminDashboard
+      tags: [patios]
+      summary: Get admin dashboard stats
+      responses:
+        "200":
+          description: Dashboard stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDashboard"
+
+  /dashboard/user:
+    get:
+      operationId: getUserDashboard
+      tags: [patios]
+      summary: Get user dashboard stats
+      responses:
+        "200":
+          description: Dashboard stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserDashboard"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +587,660 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+      required:
+        - error
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+      required:
+        - success
+
+    UserRole:
+      type: string
+      enum:
+        - admin
+        - terreno
+
+    PatioStatus:
+      type: string
+      enum:
+        - planificado
+        - en_ejecucion
+        - en_revision
+        - observado
+        - entrega_parcial
+        - entregado
+        - cerrado
+
+    TaskStatus:
+      type: string
+      enum:
+        - pendiente
+        - en_progreso
+        - bloqueada
+        - completada
+        - en_revision
+        - aprobada
+        - rechazada
+
+    TaskPriority:
+      type: string
+      enum:
+        - baja
+        - media
+        - alta
+        - critica
+
+    ChecklistResult:
+      type: string
+      enum:
+        - cumple
+        - no_cumple
+        - no_aplica
+        - pendiente
+
+    ApprovalStatus:
+      type: string
+      enum:
+        - pendiente
+        - aprobado
+        - rechazado
+        - devuelto
+
+    ApprovalTargetType:
+      type: string
+      enum:
+        - patio
+        - tarea
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          $ref: "#/components/schemas/UserRole"
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - email
+        - role
+        - active
+        - createdAt
+
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required:
+        - email
+        - password
+
+    AuthResponse:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        token:
+          type: string
+      required:
+        - user
+        - token
+
+    CreateUserRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        password:
+          type: string
+        role:
+          $ref: "#/components/schemas/UserRole"
+      required:
+        - name
+        - email
+        - password
+        - role
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          $ref: "#/components/schemas/UserRole"
+        active:
+          type: boolean
+        password:
+          type: string
+
+    Patio:
+      type: object
+      properties:
+        id:
+          type: string
+        codigo:
+          type: string
+        nombre:
+          type: string
+        fase:
+          type: string
+        banco:
+          type: string
+        poligono:
+          type: string
+        fechaPlanificada:
+          type: string
+          format: date-time
+          nullable: true
+        fechaReal:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: "#/components/schemas/PatioStatus"
+        responsableId:
+          type: string
+          nullable: true
+        responsableNombre:
+          type: string
+          nullable: true
+        observaciones:
+          type: string
+          nullable: true
+        totalTareas:
+          type: integer
+        tareasCompletadas:
+          type: integer
+        checklistProgress:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - codigo
+        - nombre
+        - fase
+        - banco
+        - status
+        - totalTareas
+        - tareasCompletadas
+        - checklistProgress
+        - createdAt
+        - updatedAt
+
+    PatioDetail:
+      allOf:
+        - $ref: "#/components/schemas/Patio"
+        - type: object
+          properties:
+            tasks:
+              type: array
+              items:
+                $ref: "#/components/schemas/Task"
+            checklist:
+              type: array
+              items:
+                $ref: "#/components/schemas/ChecklistItem"
+            evidence:
+              type: array
+              items:
+                $ref: "#/components/schemas/Evidence"
+            activity:
+              type: array
+              items:
+                $ref: "#/components/schemas/ActivityLog"
+          required:
+            - tasks
+            - checklist
+            - evidence
+            - activity
+
+    CreatePatioRequest:
+      type: object
+      properties:
+        codigo:
+          type: string
+        nombre:
+          type: string
+        fase:
+          type: string
+        banco:
+          type: string
+        poligono:
+          type: string
+        fechaPlanificada:
+          type: string
+          format: date-time
+          nullable: true
+        responsableId:
+          type: string
+          nullable: true
+        observaciones:
+          type: string
+          nullable: true
+      required:
+        - codigo
+        - nombre
+        - fase
+        - banco
+
+    UpdatePatioRequest:
+      type: object
+      properties:
+        nombre:
+          type: string
+        fase:
+          type: string
+        banco:
+          type: string
+        poligono:
+          type: string
+        fechaPlanificada:
+          type: string
+          format: date-time
+          nullable: true
+        fechaReal:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: "#/components/schemas/PatioStatus"
+        responsableId:
+          type: string
+          nullable: true
+        observaciones:
+          type: string
+          nullable: true
+
+    SubmitReviewRequest:
+      type: object
+      properties:
+        observaciones:
+          type: string
+          nullable: true
+
+    Task:
+      type: object
+      properties:
+        id:
+          type: string
+        patioId:
+          type: string
+        patioNombre:
+          type: string
+          nullable: true
+        patioCodigo:
+          type: string
+          nullable: true
+        nombre:
+          type: string
+        descripcion:
+          type: string
+          nullable: true
+        responsableId:
+          type: string
+          nullable: true
+        responsableNombre:
+          type: string
+          nullable: true
+        fechaCompromiso:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        prioridad:
+          $ref: "#/components/schemas/TaskPriority"
+        observaciones:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - patioId
+        - nombre
+        - status
+        - prioridad
+        - createdAt
+        - updatedAt
+
+    CreateTaskRequest:
+      type: object
+      properties:
+        patioId:
+          type: string
+        nombre:
+          type: string
+        descripcion:
+          type: string
+          nullable: true
+        responsableId:
+          type: string
+          nullable: true
+        fechaCompromiso:
+          type: string
+          format: date-time
+          nullable: true
+        prioridad:
+          $ref: "#/components/schemas/TaskPriority"
+        observaciones:
+          type: string
+          nullable: true
+      required:
+        - patioId
+        - nombre
+        - prioridad
+
+    UpdateTaskRequest:
+      type: object
+      properties:
+        nombre:
+          type: string
+        descripcion:
+          type: string
+          nullable: true
+        responsableId:
+          type: string
+          nullable: true
+        fechaCompromiso:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        prioridad:
+          $ref: "#/components/schemas/TaskPriority"
+        observaciones:
+          type: string
+          nullable: true
+
+    ChecklistItem:
+      type: object
+      properties:
+        id:
+          type: string
+        patioId:
+          type: string
+        orden:
+          type: integer
+        nombre:
+          type: string
+        descripcion:
+          type: string
+          nullable: true
+        resultado:
+          $ref: "#/components/schemas/ChecklistResult"
+        comentario:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - patioId
+        - orden
+        - nombre
+        - resultado
+        - updatedAt
+
+    UpdateChecklistItemRequest:
+      type: object
+      properties:
+        resultado:
+          $ref: "#/components/schemas/ChecklistResult"
+        comentario:
+          type: string
+          nullable: true
+
+    Evidence:
+      type: object
+      properties:
+        id:
+          type: string
+        patioId:
+          type: string
+          nullable: true
+        taskId:
+          type: string
+          nullable: true
+        checklistItemId:
+          type: string
+          nullable: true
+        url:
+          type: string
+        thumbnailUrl:
+          type: string
+          nullable: true
+        comentario:
+          type: string
+          nullable: true
+        uploadedBy:
+          type: string
+        uploadedByNombre:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - url
+        - uploadedBy
+        - createdAt
+
+    UploadEvidenceRequest:
+      type: object
+      properties:
+        patioId:
+          type: string
+          nullable: true
+        taskId:
+          type: string
+          nullable: true
+        checklistItemId:
+          type: string
+          nullable: true
+        imageBase64:
+          type: string
+        comentario:
+          type: string
+          nullable: true
+      required:
+        - imageBase64
+
+    Approval:
+      type: object
+      properties:
+        id:
+          type: string
+        targetType:
+          $ref: "#/components/schemas/ApprovalTargetType"
+        targetId:
+          type: string
+        targetNombre:
+          type: string
+          nullable: true
+        status:
+          $ref: "#/components/schemas/ApprovalStatus"
+        reviewerId:
+          type: string
+          nullable: true
+        reviewerNombre:
+          type: string
+          nullable: true
+        requesterId:
+          type: string
+        requesterNombre:
+          type: string
+          nullable: true
+        observaciones:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - targetType
+        - targetId
+        - status
+        - requesterId
+        - createdAt
+        - updatedAt
+
+    CreateApprovalRequest:
+      type: object
+      properties:
+        approvalId:
+          type: string
+        decision:
+          $ref: "#/components/schemas/ApprovalStatus"
+        observaciones:
+          type: string
+          nullable: true
+      required:
+        - approvalId
+        - decision
+
+    ActivityLog:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+          nullable: true
+        userNombre:
+          type: string
+          nullable: true
+        patioId:
+          type: string
+          nullable: true
+        taskId:
+          type: string
+          nullable: true
+        accion:
+          type: string
+        descripcion:
+          type: string
+        estadoAnterior:
+          type: string
+          nullable: true
+        estadoNuevo:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - accion
+        - descripcion
+        - createdAt
+
+    AdminDashboard:
+      type: object
+      properties:
+        patiosPorEstado:
+          type: object
+          additionalProperties:
+            type: integer
+        tareasTotal:
+          type: integer
+        tareasCompletadas:
+          type: integer
+        tareasVencidas:
+          type: integer
+        patiosAtrasados:
+          type: integer
+        patiosListosRevision:
+          type: integer
+        recepcionesParciales:
+          type: integer
+        ultimosMovimientos:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityLog"
+      required:
+        - patiosPorEstado
+        - tareasTotal
+        - tareasCompletadas
+        - tareasVencidas
+        - patiosAtrasados
+        - patiosListosRevision
+        - recepcionesParciales
+        - ultimosMovimientos
+
+    UserDashboard:
+      type: object
+      properties:
+        tareasAsignadasHoy:
+          type: integer
+        patiosActivos:
+          type: integer
+        tareasVencidas:
+          type: integer
+        pendientesCorreccion:
+          type: integer
+        ultimosRegistros:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityLog"
+        misTareas:
+          type: array
+          items:
+            $ref: "#/components/schemas/Task"
+        misPatios:
+          type: array
+          items:
+            $ref: "#/components/schemas/Patio"
+      required:
+        - tareasAsignadasHoy
+        - patiosActivos
+        - tareasVencidas
+        - pendientesCorreccion
+        - ultimosRegistros
+        - misTareas
+        - misPatios

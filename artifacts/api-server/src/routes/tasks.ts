@@ -1,0 +1,194 @@
+import { Router } from "express";
+import { db, tasksTable, patiosTable, usersTable, approvalsTable } from "@workspace/db";
+import { eq, and, inArray } from "drizzle-orm";
+import { authMiddleware, generateId, type AuthRequest } from "../lib/auth.js";
+import { logActivity } from "../lib/activity.js";
+
+const router = Router();
+
+router.get("/", authMiddleware, async (req: AuthRequest, res) => {
+  try {
+    let conditions: any[] = [];
+    if (req.query.patioId) conditions.push(eq(tasksTable.patioId, req.query.patioId as string));
+    if (req.query.assignedTo) conditions.push(eq(tasksTable.responsableId, req.query.assignedTo as string));
+    if (req.query.status) conditions.push(eq(tasksTable.status, req.query.status as any));
+
+    const tasks = conditions.length > 0
+      ? await db.select().from(tasksTable).where(and(...conditions))
+      : await db.select().from(tasksTable);
+
+    const patioIds = [...new Set(tasks.map(t => t.patioId))];
+    const userIds = [...new Set(tasks.map(t => t.responsableId).filter(Boolean))] as string[];
+
+    const patios = patioIds.length > 0 ? await db.select().from(patiosTable).where(inArray(patiosTable.id, patioIds)) : [];
+    const users = userIds.length > 0 ? await db.select().from(usersTable).where(inArray(usersTable.id, userIds)) : [];
+
+    const patioMap = Object.fromEntries(patios.map(p => [p.id, { nombre: p.nombre, codigo: p.codigo }]));
+    const userMap = Object.fromEntries(users.map(u => [u.id, u.name]));
+
+    res.json(tasks.map(t => ({
+      ...t,
+      patioNombre: patioMap[t.patioId]?.nombre ?? null,
+      patioCodigo: patioMap[t.patioId]?.codigo ?? null,
+      responsableNombre: t.responsableId ? userMap[t.responsableId] ?? null : null,
+    })));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+router.post("/", authMiddleware, async (req: AuthRequest, res) => {
+  const { patioId, nombre, descripcion, responsableId, fechaCompromiso, prioridad, observaciones } = req.body;
+  if (!patioId || !nombre || !prioridad) {
+    res.status(400).json({ error: "bad_request", message: "Missing required fields" });
+    return;
+  }
+  try {
+    const id = generateId();
+    await db.insert(tasksTable).values({
+      id, patioId, nombre,
+      descripcion: descripcion ?? null,
+      responsableId: responsableId ?? null,
+      fechaCompromiso: fechaCompromiso ? new Date(fechaCompromiso) : null,
+      prioridad, status: "pendiente",
+      observaciones: observaciones ?? null,
+    });
+
+    await logActivity({
+      userId: req.userId,
+      patioId,
+      taskId: id,
+      accion: "TASK_CREATED",
+      descripcion: `Tarea "${nombre}" creada`,
+      estadoNuevo: "pendiente",
+    });
+
+    const tasks = await db.select().from(tasksTable).where(eq(tasksTable.id, id)).limit(1);
+    const patios = await db.select().from(patiosTable).where(eq(patiosTable.id, patioId)).limit(1);
+
+    let responsableNombre = null;
+    if (responsableId) {
+      const users = await db.select().from(usersTable).where(eq(usersTable.id, responsableId)).limit(1);
+      responsableNombre = users[0]?.name ?? null;
+    }
+
+    res.status(201).json({
+      ...tasks[0],
+      patioNombre: patios[0]?.nombre ?? null,
+      patioCodigo: patios[0]?.codigo ?? null,
+      responsableNombre,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+router.get("/:id", authMiddleware, async (req, res) => {
+  try {
+    const tasks = await db.select().from(tasksTable).where(eq(tasksTable.id, req.params.id)).limit(1);
+    if (!tasks[0]) {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+    const task = tasks[0];
+    const patios = await db.select().from(patiosTable).where(eq(patiosTable.id, task.patioId)).limit(1);
+    let responsableNombre = null;
+    if (task.responsableId) {
+      const users = await db.select().from(usersTable).where(eq(usersTable.id, task.responsableId)).limit(1);
+      responsableNombre = users[0]?.name ?? null;
+    }
+    res.json({ ...task, patioNombre: patios[0]?.nombre ?? null, patioCodigo: patios[0]?.codigo ?? null, responsableNombre });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+router.patch("/:id", authMiddleware, async (req: AuthRequest, res) => {
+  const { nombre, descripcion, responsableId, fechaCompromiso, status, prioridad, observaciones } = req.body;
+  try {
+    const existing = await db.select().from(tasksTable).where(eq(tasksTable.id, req.params.id)).limit(1);
+    if (!existing[0]) {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+    const prev = existing[0];
+    const updates: any = { updatedAt: new Date() };
+    if (nombre !== undefined) updates.nombre = nombre;
+    if (descripcion !== undefined) updates.descripcion = descripcion;
+    if (responsableId !== undefined) updates.responsableId = responsableId;
+    if (fechaCompromiso !== undefined) updates.fechaCompromiso = fechaCompromiso ? new Date(fechaCompromiso) : null;
+    if (status !== undefined) updates.status = status;
+    if (prioridad !== undefined) updates.prioridad = prioridad;
+    if (observaciones !== undefined) updates.observaciones = observaciones;
+
+    await db.update(tasksTable).set(updates).where(eq(tasksTable.id, req.params.id));
+
+    if (status && status !== prev.status) {
+      await logActivity({
+        userId: req.userId,
+        patioId: prev.patioId,
+        taskId: req.params.id,
+        accion: "TASK_STATUS_CHANGED",
+        descripcion: `Tarea "${prev.nombre}" cambió de estado`,
+        estadoAnterior: prev.status,
+        estadoNuevo: status,
+      });
+    }
+
+    const tasks = await db.select().from(tasksTable).where(eq(tasksTable.id, req.params.id)).limit(1);
+    const patios = await db.select().from(patiosTable).where(eq(patiosTable.id, tasks[0].patioId)).limit(1);
+    let responsableNombre = null;
+    if (tasks[0].responsableId) {
+      const users = await db.select().from(usersTable).where(eq(usersTable.id, tasks[0].responsableId)).limit(1);
+      responsableNombre = users[0]?.name ?? null;
+    }
+
+    res.json({ ...tasks[0], patioNombre: patios[0]?.nombre ?? null, patioCodigo: patios[0]?.codigo ?? null, responsableNombre });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+router.post("/:id/submit-review", authMiddleware, async (req: AuthRequest, res) => {
+  try {
+    const existing = await db.select().from(tasksTable).where(eq(tasksTable.id, req.params.id)).limit(1);
+    if (!existing[0]) {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+    const prev = existing[0];
+    await db.update(tasksTable).set({ status: "en_revision", updatedAt: new Date() }).where(eq(tasksTable.id, req.params.id));
+
+    const approvalId = generateId();
+    await db.insert(approvalsTable).values({
+      id: approvalId,
+      targetType: "tarea",
+      targetId: req.params.id,
+      status: "pendiente",
+      requesterId: req.userId!,
+      observaciones: req.body.observaciones ?? null,
+    });
+
+    await logActivity({
+      userId: req.userId,
+      patioId: prev.patioId,
+      taskId: req.params.id,
+      accion: "TASK_SUBMITTED_REVIEW",
+      descripcion: `Tarea "${prev.nombre}" enviada a revisión`,
+      estadoAnterior: prev.status,
+      estadoNuevo: "en_revision",
+    });
+
+    const tasks = await db.select().from(tasksTable).where(eq(tasksTable.id, req.params.id)).limit(1);
+    res.json({ ...tasks[0], patioNombre: null, patioCodigo: null, responsableNombre: null });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+export default router;

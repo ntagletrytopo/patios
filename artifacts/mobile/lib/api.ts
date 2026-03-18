@@ -1,0 +1,285 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+const BASE_URL = `${process.env.EXPO_PUBLIC_DOMAIN ?? ""}/api`;
+
+async function getToken(): Promise<string | null> {
+  return AsyncStorage.getItem("auth_token");
+}
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  skipAuth = false
+): Promise<T> {
+  const token = skipAuth ? null : await getToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: "network_error" }));
+    throw new Error(err.message ?? err.error ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>("GET", path),
+  post: <T>(path: string, body?: unknown, skipAuth = false) =>
+    request<T>("POST", path, body, skipAuth),
+  patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
+  delete: <T>(path: string) => request<T>("DELETE", path),
+};
+
+// Auth
+export const authApi = {
+  login: (email: string, password: string) =>
+    api.post<{ user: User; token: string }>("/auth/login", { email, password }, true),
+  me: () => api.get<User>("/auth/me"),
+  logout: () => api.post("/auth/logout"),
+};
+
+// Types
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: "admin" | "terreno";
+  active: boolean;
+  createdAt: string;
+}
+
+export type PatioStatus =
+  | "planificado"
+  | "en_ejecucion"
+  | "en_revision"
+  | "observado"
+  | "entrega_parcial"
+  | "entregado"
+  | "cerrado";
+
+export type TaskStatus =
+  | "pendiente"
+  | "en_progreso"
+  | "bloqueada"
+  | "completada"
+  | "en_revision"
+  | "aprobada"
+  | "rechazada";
+
+export type TaskPriority = "baja" | "media" | "alta" | "critica";
+export type ChecklistResult = "cumple" | "no_cumple" | "no_aplica" | "pendiente";
+export type ApprovalStatus = "pendiente" | "aprobado" | "rechazado" | "devuelto";
+
+export interface Patio {
+  id: string;
+  codigo: string;
+  nombre: string;
+  fase: string;
+  banco: string;
+  poligono?: string | null;
+  fechaPlanificada?: string | null;
+  fechaReal?: string | null;
+  status: PatioStatus;
+  responsableId?: string | null;
+  responsableNombre?: string | null;
+  observaciones?: string | null;
+  totalTareas: number;
+  tareasCompletadas: number;
+  checklistProgress: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Task {
+  id: string;
+  patioId: string;
+  patioNombre?: string | null;
+  patioCodigo?: string | null;
+  nombre: string;
+  descripcion?: string | null;
+  responsableId?: string | null;
+  responsableNombre?: string | null;
+  fechaCompromiso?: string | null;
+  status: TaskStatus;
+  prioridad: TaskPriority;
+  observaciones?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChecklistItem {
+  id: string;
+  patioId: string;
+  orden: number;
+  nombre: string;
+  descripcion?: string | null;
+  resultado: ChecklistResult;
+  comentario?: string | null;
+  updatedAt: string;
+}
+
+export interface Evidence {
+  id: string;
+  patioId?: string | null;
+  taskId?: string | null;
+  checklistItemId?: string | null;
+  url: string;
+  thumbnailUrl?: string | null;
+  comentario?: string | null;
+  uploadedBy: string;
+  uploadedByNombre?: string | null;
+  createdAt: string;
+}
+
+export interface Approval {
+  id: string;
+  targetType: "patio" | "tarea";
+  targetId: string;
+  targetNombre?: string | null;
+  status: ApprovalStatus;
+  reviewerId?: string | null;
+  reviewerNombre?: string | null;
+  requesterId: string;
+  requesterNombre?: string | null;
+  observaciones?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ActivityLog {
+  id: string;
+  userId?: string | null;
+  userNombre?: string | null;
+  patioId?: string | null;
+  taskId?: string | null;
+  accion: string;
+  descripcion: string;
+  estadoAnterior?: string | null;
+  estadoNuevo?: string | null;
+  createdAt: string;
+}
+
+export interface AdminDashboard {
+  patiosPorEstado: Record<string, number>;
+  tareasTotal: number;
+  tareasCompletadas: number;
+  tareasVencidas: number;
+  patiosAtrasados: number;
+  patiosListosRevision: number;
+  recepcionesParciales: number;
+  ultimosMovimientos: ActivityLog[];
+}
+
+export interface UserDashboard {
+  tareasAsignadasHoy: number;
+  patiosActivos: number;
+  tareasVencidas: number;
+  pendientesCorreccion: number;
+  ultimosRegistros: ActivityLog[];
+  misTareas: Task[];
+  misPatios: Patio[];
+}
+
+// Patios API
+export const patiosApi = {
+  list: (params?: { status?: PatioStatus; assignedTo?: string }) => {
+    const qs = params
+      ? "?" + Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join("&")
+      : "";
+    return api.get<Patio[]>(`/patios${qs}`);
+  },
+  get: (id: string) => api.get<Patio>(`/patios/${id}`),
+  create: (data: {
+    codigo: string; nombre: string; fase: string; banco: string;
+    poligono?: string; fechaPlanificada?: string; responsableId?: string; observaciones?: string;
+  }) => api.post<Patio>("/patios", data),
+  update: (id: string, data: Partial<{
+    nombre: string; fase: string; banco: string; poligono: string;
+    fechaPlanificada: string | null; fechaReal: string | null;
+    status: PatioStatus; responsableId: string | null; observaciones: string;
+  }>) => api.patch<Patio>(`/patios/${id}`, data),
+  submitReview: (id: string, observaciones?: string) =>
+    api.post<Patio>(`/patios/${id}/submit-review`, { observaciones }),
+  adminDashboard: () => api.get<AdminDashboard>("/patios/dashboard/admin"),
+  userDashboard: () => api.get<UserDashboard>("/patios/dashboard/user"),
+};
+
+// Tasks API
+export const tasksApi = {
+  list: (params?: { patioId?: string; assignedTo?: string; status?: TaskStatus }) => {
+    const qs = params
+      ? "?" + Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join("&")
+      : "";
+    return api.get<Task[]>(`/tasks${qs}`);
+  },
+  get: (id: string) => api.get<Task>(`/tasks/${id}`),
+  create: (data: {
+    patioId: string; nombre: string; prioridad: TaskPriority;
+    descripcion?: string; responsableId?: string; fechaCompromiso?: string; observaciones?: string;
+  }) => api.post<Task>("/tasks", data),
+  update: (id: string, data: Partial<{
+    nombre: string; descripcion: string | null; responsableId: string | null;
+    fechaCompromiso: string | null; status: TaskStatus; prioridad: TaskPriority; observaciones: string;
+  }>) => api.patch<Task>(`/tasks/${id}`, data),
+  submitReview: (id: string, observaciones?: string) =>
+    api.post<Task>(`/tasks/${id}/submit-review`, { observaciones }),
+};
+
+// Checklist API
+export const checklistApi = {
+  get: (patioId: string) => api.get<ChecklistItem[]>(`/patios/${patioId}/checklist`),
+  update: (patioId: string, itemId: string, data: { resultado?: ChecklistResult; comentario?: string | null }) =>
+    api.patch<ChecklistItem>(`/patios/${patioId}/checklist/${itemId}`, data),
+};
+
+// Evidence API
+export const evidenceApi = {
+  list: (params?: { patioId?: string; taskId?: string; checklistItemId?: string }) => {
+    const qs = params
+      ? "?" + Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join("&")
+      : "";
+    return api.get<Evidence[]>(`/evidence${qs}`);
+  },
+  upload: (data: {
+    imageBase64: string; patioId?: string; taskId?: string;
+    checklistItemId?: string; comentario?: string;
+  }) => api.post<Evidence>("/evidence", data),
+};
+
+// Approvals API
+export const approvalsApi = {
+  list: (status?: ApprovalStatus) => {
+    const qs = status ? `?status=${status}` : "";
+    return api.get<Approval[]>(`/approvals${qs}`);
+  },
+  decide: (approvalId: string, decision: ApprovalStatus, observaciones?: string) =>
+    api.post<Approval>("/approvals", { approvalId, decision, observaciones }),
+};
+
+// Activity API
+export const activityApi = {
+  list: (params?: { patioId?: string; taskId?: string; limit?: number }) => {
+    const qs = params
+      ? "?" + Object.entries(params).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}`).join("&")
+      : "";
+    return api.get<ActivityLog[]>(`/activity${qs}`);
+  },
+};
+
+// Users API
+export const usersApi = {
+  list: () => api.get<User[]>("/users"),
+  create: (data: { name: string; email: string; password: string; role: "admin" | "terreno" }) =>
+    api.post<User>("/users", data),
+  update: (id: string, data: Partial<{ name: string; email: string; role: string; active: boolean; password: string }>) =>
+    api.patch<User>(`/users/${id}`, data),
+};

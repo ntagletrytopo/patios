@@ -1,0 +1,355 @@
+import { Router } from "express";
+import { db, patiosTable, tasksTable, checklistItemsTable, evidenceTable, activityLogTable, usersTable, approvalsTable } from "@workspace/db";
+import { eq, and, inArray } from "drizzle-orm";
+import { authMiddleware, requireAdmin, generateId, type AuthRequest } from "../lib/auth.js";
+import { logActivity } from "../lib/activity.js";
+
+const router = Router();
+
+const CHECKLIST_TEMPLATE = [
+  { orden: 1, nombre: "Delimitación ejecutada", descripcion: "Pretiles perimetrales construidos según especificaciones" },
+  { orden: 2, nombre: "Acceso habilitado", descripcion: "Acceso de mínimo 10m de ancho habilitado con corchete" },
+  { orden: 3, nombre: "Zona de estacionamiento disponible", descripcion: "Área designada para vehículos livianos" },
+  { orden: 4, nombre: "Condiciones del terreno verificadas", descripcion: "Superficie nivelada a +/- 0,5m de la cota del banco" },
+  { orden: 5, nombre: "Limpieza ejecutada", descripcion: "Patio sin obstáculos, aceros ni materiales" },
+  { orden: 6, nombre: "Señalización instalada", descripcion: "Letrero de zona restringida instalado" },
+  { orden: 7, nombre: "Borde de banco seguro", descripcion: "Cresta saneada y pata recepcionada por Geotecnia" },
+  { orden: 8, nombre: "Cables eléctricos disponibles", descripcion: "Disponibilidad y ubicación de cables eléctricos según necesidades" },
+  { orden: 9, nombre: "Observaciones técnicas registradas", descripcion: "Todas las observaciones técnicas documentadas" },
+  { orden: 10, nombre: "Patio apto para revisión", descripcion: "Confirmación final de aptitud para perforación" },
+];
+
+async function getPatioWithStats(patioId: string) {
+  const patios = await db.select().from(patiosTable).where(eq(patiosTable.id, patioId)).limit(1);
+  const patio = patios[0];
+  if (!patio) return null;
+
+  const tasks = await db.select().from(tasksTable).where(eq(tasksTable.patioId, patioId));
+  const checklist = await db.select().from(checklistItemsTable).where(eq(checklistItemsTable.patioId, patioId));
+
+  const totalTareas = tasks.length;
+  const tareasCompletadas = tasks.filter(t => t.status === "completada" || t.status === "aprobada").length;
+  const checklistDone = checklist.filter(i => i.resultado !== "pendiente").length;
+  const checklistProgress = checklist.length > 0 ? checklistDone / checklist.length : 0;
+
+  await db.update(patiosTable).set({ totalTareas, tareasCompletadas, checklistProgress }).where(eq(patiosTable.id, patioId));
+
+  let responsableNombre = null;
+  if (patio.responsableId) {
+    const users = await db.select().from(usersTable).where(eq(usersTable.id, patio.responsableId)).limit(1);
+    responsableNombre = users[0]?.name ?? null;
+  }
+
+  return { ...patio, totalTareas, tareasCompletadas, checklistProgress, responsableNombre };
+}
+
+router.get("/", authMiddleware, async (req: AuthRequest, res) => {
+  try {
+    let conditions: any[] = [];
+    if (req.query.status) {
+      conditions.push(eq(patiosTable.status, req.query.status as any));
+    }
+    if (req.query.assignedTo) {
+      conditions.push(eq(patiosTable.responsableId, req.query.assignedTo as string));
+    }
+
+    const patios = conditions.length > 0
+      ? await db.select().from(patiosTable).where(and(...conditions))
+      : await db.select().from(patiosTable);
+
+    const userIds = [...new Set(patios.map(p => p.responsableId).filter(Boolean))] as string[];
+    const users = userIds.length > 0 ? await db.select().from(usersTable).where(inArray(usersTable.id, userIds)) : [];
+    const userMap = Object.fromEntries(users.map(u => [u.id, u.name]));
+
+    const tasks = await db.select().from(tasksTable);
+    const checklist = await db.select().from(checklistItemsTable);
+
+    const result = patios.map(patio => {
+      const patioTasks = tasks.filter(t => t.patioId === patio.id);
+      const patioChecklist = checklist.filter(c => c.patioId === patio.id);
+      const totalTareas = patioTasks.length;
+      const tareasCompletadas = patioTasks.filter(t => t.status === "completada" || t.status === "aprobada").length;
+      const checklistDone = patioChecklist.filter(i => i.resultado !== "pendiente").length;
+      const checklistProgress = patioChecklist.length > 0 ? checklistDone / patioChecklist.length : 0;
+      return {
+        ...patio,
+        totalTareas,
+        tareasCompletadas,
+        checklistProgress,
+        responsableNombre: patio.responsableId ? userMap[patio.responsableId] ?? null : null,
+      };
+    });
+
+    res.json(result);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+router.post("/", authMiddleware, requireAdmin, async (req: AuthRequest, res) => {
+  const { codigo, nombre, fase, banco, poligono, fechaPlanificada, responsableId, observaciones } = req.body;
+  if (!codigo || !nombre || !fase || !banco) {
+    res.status(400).json({ error: "bad_request", message: "Missing required fields" });
+    return;
+  }
+  try {
+    const id = generateId();
+    await db.insert(patiosTable).values({
+      id, codigo, nombre, fase, banco,
+      poligono: poligono ?? null,
+      fechaPlanificada: fechaPlanificada ? new Date(fechaPlanificada) : null,
+      responsableId: responsableId ?? null,
+      observaciones: observaciones ?? null,
+      status: "planificado",
+    });
+
+    // Create checklist items
+    for (const item of CHECKLIST_TEMPLATE) {
+      const checklistId = generateId();
+      await db.insert(checklistItemsTable).values({
+        id: checklistId, patioId: id,
+        orden: item.orden, nombre: item.nombre, descripcion: item.descripcion,
+        resultado: "pendiente",
+      });
+    }
+
+    await logActivity({
+      userId: req.userId,
+      patioId: id,
+      accion: "PATIO_CREATED",
+      descripcion: `Patio ${codigo} - ${nombre} creado`,
+      estadoNuevo: "planificado",
+    });
+
+    const patio = await getPatioWithStats(id);
+    res.status(201).json(patio);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+router.get("/:id", authMiddleware, async (req, res) => {
+  try {
+    const patio = await getPatioWithStats(req.params.id);
+    if (!patio) {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+
+    const tasks = await db.select().from(tasksTable).where(eq(tasksTable.patioId, req.params.id));
+    const checklist = await db.select().from(checklistItemsTable).where(eq(checklistItemsTable.patioId, req.params.id));
+    const evidence = await db.select().from(evidenceTable).where(eq(evidenceTable.patioId, req.params.id));
+    const activity = await db.select().from(activityLogTable).where(eq(activityLogTable.patioId, req.params.id));
+
+    const userIds = [...new Set([
+      ...tasks.map(t => t.responsableId),
+      ...evidence.map(e => e.uploadedBy),
+      ...activity.map(a => a.userId),
+    ].filter(Boolean))] as string[];
+
+    const users = userIds.length > 0 ? await db.select().from(usersTable).where(inArray(usersTable.id, userIds)) : [];
+    const userMap = Object.fromEntries(users.map(u => [u.id, u.name]));
+
+    res.json({
+      ...patio,
+      tasks: tasks.map(t => ({
+        ...t, responsableNombre: t.responsableId ? userMap[t.responsableId] ?? null : null,
+        patioNombre: patio.nombre, patioCodigo: patio.codigo,
+      })),
+      checklist: checklist.sort((a, b) => a.orden - b.orden),
+      evidence: evidence.map(e => ({ ...e, uploadedByNombre: userMap[e.uploadedBy] ?? null })),
+      activity: activity.map(a => ({ ...a, userNombre: a.userId ? userMap[a.userId] ?? null : null })).sort((a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      ),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+router.patch("/:id", authMiddleware, async (req: AuthRequest, res) => {
+  const { nombre, fase, banco, poligono, fechaPlanificada, fechaReal, status, responsableId, observaciones } = req.body;
+  try {
+    const existing = await db.select().from(patiosTable).where(eq(patiosTable.id, req.params.id)).limit(1);
+    if (!existing[0]) {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+    const prev = existing[0];
+    const updates: any = { updatedAt: new Date() };
+    if (nombre !== undefined) updates.nombre = nombre;
+    if (fase !== undefined) updates.fase = fase;
+    if (banco !== undefined) updates.banco = banco;
+    if (poligono !== undefined) updates.poligono = poligono;
+    if (fechaPlanificada !== undefined) updates.fechaPlanificada = fechaPlanificada ? new Date(fechaPlanificada) : null;
+    if (fechaReal !== undefined) updates.fechaReal = fechaReal ? new Date(fechaReal) : null;
+    if (status !== undefined) updates.status = status;
+    if (responsableId !== undefined) updates.responsableId = responsableId;
+    if (observaciones !== undefined) updates.observaciones = observaciones;
+
+    await db.update(patiosTable).set(updates).where(eq(patiosTable.id, req.params.id));
+
+    if (status && status !== prev.status) {
+      await logActivity({
+        userId: req.userId,
+        patioId: req.params.id,
+        accion: "PATIO_STATUS_CHANGED",
+        descripcion: `Estado del patio cambiado`,
+        estadoAnterior: prev.status,
+        estadoNuevo: status,
+      });
+    }
+
+    const patio = await getPatioWithStats(req.params.id);
+    res.json(patio);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+router.post("/:id/submit-review", authMiddleware, async (req: AuthRequest, res) => {
+  try {
+    const existing = await db.select().from(patiosTable).where(eq(patiosTable.id, req.params.id)).limit(1);
+    if (!existing[0]) {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+    const prev = existing[0];
+    await db.update(patiosTable).set({ status: "en_revision", updatedAt: new Date() }).where(eq(patiosTable.id, req.params.id));
+
+    const approvalId = generateId();
+    await db.insert(approvalsTable).values({
+      id: approvalId,
+      targetType: "patio",
+      targetId: req.params.id,
+      status: "pendiente",
+      requesterId: req.userId!,
+      observaciones: req.body.observaciones ?? null,
+    });
+
+    await logActivity({
+      userId: req.userId,
+      patioId: req.params.id,
+      accion: "PATIO_SUBMITTED_REVIEW",
+      descripcion: `Patio enviado a revisión`,
+      estadoAnterior: prev.status,
+      estadoNuevo: "en_revision",
+    });
+
+    const patio = await getPatioWithStats(req.params.id);
+    res.json(patio);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+// Dashboard routes
+router.get("/dashboard/admin", authMiddleware, async (req: AuthRequest, res) => {
+  try {
+    const patios = await db.select().from(patiosTable);
+    const tasks = await db.select().from(tasksTable);
+    const activity = await db.select().from(activityLogTable).limit(20);
+
+    const userIds = [...new Set(activity.map(a => a.userId).filter(Boolean))] as string[];
+    const users = userIds.length > 0 ? await db.select().from(usersTable).where(inArray(usersTable.id, userIds)) : [];
+    const userMap = Object.fromEntries(users.map(u => [u.id, u.name]));
+
+    const patiosPorEstado: Record<string, number> = {};
+    for (const patio of patios) {
+      patiosPorEstado[patio.status] = (patiosPorEstado[patio.status] ?? 0) + 1;
+    }
+
+    const tareasVencidas = tasks.filter(t =>
+      t.fechaCompromiso && new Date(t.fechaCompromiso) < new Date() &&
+      !["completada", "aprobada"].includes(t.status)
+    ).length;
+
+    const patiosAtrasados = patios.filter(p =>
+      p.fechaPlanificada && new Date(p.fechaPlanificada) < new Date() &&
+      !["entregado", "cerrado"].includes(p.status)
+    ).length;
+
+    res.json({
+      patiosPorEstado,
+      tareasTotal: tasks.length,
+      tareasCompletadas: tasks.filter(t => t.status === "completada" || t.status === "aprobada").length,
+      tareasVencidas,
+      patiosAtrasados,
+      patiosListosRevision: patios.filter(p => p.status === "en_revision").length,
+      recepcionesParciales: patios.filter(p => p.status === "entrega_parcial").length,
+      ultimosMovimientos: activity
+        .map(a => ({ ...a, userNombre: a.userId ? userMap[a.userId] ?? null : null }))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 10),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+router.get("/dashboard/user", authMiddleware, async (req: AuthRequest, res) => {
+  try {
+    const userId = req.userId!;
+    const allTasks = await db.select().from(tasksTable).where(eq(tasksTable.responsableId, userId));
+    const allPatios = await db.select().from(patiosTable).where(eq(patiosTable.responsableId, userId));
+    const activity = await db.select().from(activityLogTable).where(eq(activityLogTable.userId, userId));
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    const tareasHoy = allTasks.filter(t => {
+      if (!t.fechaCompromiso) return false;
+      const d = new Date(t.fechaCompromiso);
+      return d >= today && d < tomorrow;
+    }).length;
+
+    const tareasVencidas = allTasks.filter(t =>
+      t.fechaCompromiso && new Date(t.fechaCompromiso) < new Date() &&
+      !["completada", "aprobada"].includes(t.status)
+    ).length;
+
+    const pendientesCorreccion = allTasks.filter(t => t.status === "rechazada").length
+      + allPatios.filter(p => p.status === "observado").length;
+
+    const tasks = await db.select().from(tasksTable);
+    const checklist = await db.select().from(checklistItemsTable);
+
+    const patiosConStats = allPatios.map(patio => {
+      const patioTasks = tasks.filter(t => t.patioId === patio.id);
+      const patioChecklist = checklist.filter(c => c.patioId === patio.id);
+      const totalTareas = patioTasks.length;
+      const tareasCompletadas = patioTasks.filter(t => t.status === "completada" || t.status === "aprobada").length;
+      const checklistDone = patioChecklist.filter(i => i.resultado !== "pendiente").length;
+      const checklistProgress = patioChecklist.length > 0 ? checklistDone / patioChecklist.length : 0;
+      return { ...patio, totalTareas, tareasCompletadas, checklistProgress, responsableNombre: null };
+    });
+
+    res.json({
+      tareasAsignadasHoy: tareasHoy,
+      patiosActivos: allPatios.filter(p => !["entregado", "cerrado"].includes(p.status)).length,
+      tareasVencidas,
+      pendientesCorreccion,
+      ultimosRegistros: activity
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 5)
+        .map(a => ({ ...a, userNombre: null })),
+      misTareas: allTasks.slice(0, 10).map(t => ({
+        ...t, responsableNombre: null, patioNombre: null, patioCodigo: null,
+      })),
+      misPatios: patiosConStats,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+export default router;

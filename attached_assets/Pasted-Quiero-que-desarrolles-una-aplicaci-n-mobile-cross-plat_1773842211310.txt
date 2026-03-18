@@ -1,0 +1,302 @@
+Quiero que desarrolles una aplicación mobile cross-platform, usable en Android y iPhone, orientada a operación minera, con foco en digitalizar la construcción, verificación, recepción y entrega de patios de perforación para Minera Los Pelambres.
+
+Importante de contexto:
+- Esta app será para Minera Los Pelambres.
+- A diferencia de otras operaciones, aquí solo existe un rajo.
+- Por lo tanto, NO debe existir el campo ni filtro “rajo” en ninguna pantalla, formulario, base de datos ni flujo.
+- El corazón del producto NO es la administración de usuarios, sino el workflow operacional de cumplimiento técnico, trazabilidad y entrega de patios.
+
+Objetivo del producto:
+Construir una herramienta móvil de control operacional que permita:
+- al usuario de terreno registrar ejecución, avances, checklists y evidencia;
+- al usuario administrador planificar, asignar, monitorear, revisar y aprobar;
+- mantener trazabilidad completa del proceso de entrega de patios de perforación;
+- digitalizar el flujo de construcción, verificación, recepción parcial o total, observaciones y cierre.
+
+Quiero un MVP funcional enfocado en estos módulos:
+1. Patios
+2. Tareas
+3. Checklist
+4. Evidencia
+5. Flujo de aprobación
+6. Dashboard simple para usuario y administrador
+
+### Requerimientos de producto
+
+#### Tipos de usuario
+Debe haber al menos 2 perfiles:
+
+1) Usuario Terreno
+- Ve los patios y tareas que tiene asignados
+- Puede actualizar estado de tareas
+- Puede completar checklist
+- Puede cargar evidencia (fotos, comentarios, fecha/hora)
+- Puede reportar observaciones o bloqueos
+- Puede marcar una tarea o patio como “listo para revisión”
+
+2) Usuario Administrador
+- Puede crear, editar y cerrar patios
+- Puede crear y asignar tareas
+- Puede revisar avances
+- Puede ver checklists completados
+- Puede aprobar, rechazar o devolver observaciones
+- Puede administrar usuarios básicos (crear, activar/desactivar, asignar rol)
+- Puede ver dashboard resumido
+
+### Flujo operacional que debe soportar la app
+El flujo principal debe ser:
+
+1. Crear patio
+2. Asignar tareas al patio
+3. Ejecutar tareas en terreno
+4. Completar checklist técnico
+5. Adjuntar evidencia
+6. Solicitar revisión
+7. Revisar por administrador
+8. Aprobar, rechazar o pedir corrección
+9. Cerrar patio o dejarlo en entrega parcial
+
+El sistema debe dejar trazabilidad de:
+- quién hizo cada acción
+- fecha y hora
+- estado anterior y nuevo estado
+- observaciones
+- evidencia adjunta
+
+### Módulos del MVP
+
+#### 1. Módulo Patios
+Cada patio debe tener como mínimo:
+- ID único
+- nombre o código del patio
+- fase
+- banco
+- polígono o referencia descriptiva
+- fecha planificada de entrega
+- fecha real de entrega
+- estado del patio
+- responsable asignado
+- observaciones generales
+
+Estados sugeridos del patio:
+- Planificado
+- En ejecución
+- En revisión
+- Observado
+- Entrega parcial
+- Entregado
+- Cerrado
+
+No incluir campo “rajo”.
+
+#### 2. Módulo Tareas
+Cada patio debe tener múltiples tareas asociadas.
+Campos mínimos por tarea:
+- ID
+- patio asociado
+- nombre de tarea
+- descripción
+- responsable
+- fecha compromiso
+- estado
+- prioridad
+- observaciones
+
+Estados sugeridos:
+- Pendiente
+- En progreso
+- Bloqueada
+- Completada
+- En revisión
+- Aprobada
+- Rechazada
+
+El administrador debe poder crear plantillas de tareas base para reutilizarlas en distintos patios.
+
+#### 3. Módulo Checklist
+Cada patio debe tener un checklist técnico digital.
+El checklist debe ser configurable, pero para el MVP crear uno base con ítems tipo:
+- delimitación ejecutada
+- acceso habilitado
+- zona segura disponible
+- condiciones del terreno verificadas
+- limpieza ejecutada
+- señalización instalada
+- observaciones técnicas registradas
+- patio apto para revisión
+
+Cada ítem debe permitir:
+- Cumple / No cumple / No aplica
+- comentario
+- evidencia opcional
+
+#### 4. Módulo Evidencia
+Permitir subir evidencia asociada a patio, tarea o ítem de checklist:
+- foto tomada desde el celular
+- comentario
+- timestamp automático
+- usuario que la subió
+
+Idealmente dejar preparada la estructura para soportar geolocalización, aunque en el MVP puede quedar opcional o mockeada.
+
+#### 5. Módulo Flujo de aprobación
+Cuando un usuario terreno termina una tarea o checklist, debe poder enviar a revisión.
+El administrador debe poder:
+- aprobar
+- rechazar
+- devolver con observaciones
+
+Cada decisión debe quedar registrada en historial.
+
+El flujo de aprobación debe existir tanto a nivel de tarea como a nivel de patio.
+
+#### 6. Módulo Dashboard simple
+Crear dashboards distintos para cada perfil.
+
+Dashboard Usuario Terreno:
+- tareas asignadas hoy
+- patios activos
+- tareas vencidas
+- pendientes de corrección
+- últimos registros realizados
+
+Dashboard Administrador:
+- patios por estado
+- tareas por estado
+- patios atrasados
+- patios listos para revisión
+- recepciones parciales
+- últimos movimientos del sistema
+
+### Requerimientos de UX/UI
+Quiero una app con look moderno, limpia, industrial, mobile-first, con excelente usabilidad.
+La UX debe sentirse profesional y corporativa, no como demo escolar.
+
+Lineamientos:
+- diseño minimalista
+- tarjetas, chips de estado, indicadores visuales claros
+- navegación simple
+- formularios rápidos para terreno
+- botones grandes para uso en faena
+- buena jerarquía visual
+- modo claro por defecto
+- usar una paleta sobria, moderna, corporativa, inspirada en minería/industria
+- interfaz rápida y fluida
+- evitar pantallas recargadas
+
+Quiero una experiencia que combine:
+- robustez operacional
+- claridad visual
+- velocidad de uso en terreno
+
+### Requerimientos técnicos
+Quiero que la app se construya con stack moderno y mantenible.
+
+Preferencias:
+- React Native con Expo para asegurar despliegue en Android y iPhone
+- TypeScript
+- arquitectura limpia y escalable
+- componentes reutilizables
+- estado global simple y bien estructurado
+- backend desacoplado
+
+Para el backend:
+- puedes usar Supabase o Firebase si eso acelera el MVP
+- necesito autenticación simple por roles
+- base de datos estructurada para patios, tareas, checklist, evidencia, historial, usuarios
+- almacenamiento de imágenes
+- reglas de seguridad básicas por rol
+
+Si estimas mejor otra arquitectura para que Replit pueda desarrollar más rápido dentro del MVP, puedes usarla, pero explica brevemente la decisión dentro del README del proyecto.
+
+### Requerimientos de datos
+Definir un modelo de datos claro para estas entidades:
+- users
+- patios
+- tasks
+- checklist_templates
+- checklist_items
+- evidence
+- approvals
+- activity_log
+
+Agregar datos mock iniciales para demostrar el flujo end-to-end.
+
+### Pantallas mínimas del MVP
+Quiero como mínimo estas pantallas:
+
+1. Login
+2. Home / Dashboard
+3. Lista de Patios
+4. Detalle de Patio
+5. Lista de Tareas
+6. Detalle de Tarea
+7. Checklist del Patio
+8. Carga de Evidencia
+9. Bandeja de Revisión / Aprobación
+10. Gestión básica de Usuarios (solo admin)
+11. Historial / Trazabilidad
+12. Perfil / Logout
+
+### Casos de uso mínimos que deben funcionar
+1. Admin crea patio
+2. Admin asigna tareas
+3. Usuario terreno entra al patio
+4. Usuario terreno actualiza tarea
+5. Usuario terreno completa checklist
+6. Usuario terreno sube evidencia
+7. Usuario terreno envía a revisión
+8. Admin revisa y aprueba o rechaza
+9. Sistema registra historial
+10. Dashboard refleja el avance
+
+### Qué espero del entregable
+Quiero que construyas un prototipo funcional navegable y con lógica real básica, no solo wireframes.
+Debe incluir:
+- frontend funcional
+- backend funcional o BaaS configurado
+- autenticación por roles
+- navegación completa
+- datos de prueba
+- README claro con:
+  - stack usado
+  - arquitectura
+  - estructura de carpetas
+  - modelo de datos
+  - cómo correr el proyecto
+  - credenciales demo
+  - decisiones de diseño
+
+### Prioridades
+Prioridad 1:
+que funcione bien el workflow operacional
+
+Prioridad 2:
+que la app se vea moderna y profesional
+
+Prioridad 3:
+que quede estructurada para crecer luego a:
+- notificaciones
+- reportes
+- firmas
+- geolocalización
+- operación offline
+- integración con sistemas corporativos
+
+### Restricciones importantes
+- No incluir “rajo”
+- No sobrecargar el MVP con funcionalidades secundarias
+- No hacer una app genérica de gestión de tareas
+- Debe sentirse como una herramienta operacional minera
+- Mantener foco en patios, ejecución, checklist, evidencia y aprobación
+
+### Entrega esperada de tu parte
+Desarrolla la app y además:
+1. Propón la arquitectura
+2. Crea la estructura de datos
+3. Implementa el frontend
+4. Implementa el backend o integración BaaS
+5. Carga datos demo
+6. Deja una primera versión funcional lista para iterar
+
+Si algo no está definido, toma decisiones razonables de producto y UX manteniendo el foco en velocidad, claridad operacional y escalabilidad.

@@ -91,6 +91,33 @@ Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used b
 
 Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
 
+### `artifacts/mobile` (`@workspace/mobile`)
+
+Expo React Native app for field workers at Minera Los Pelambres — "Patios App". Cross-platform (iOS, Android, Web).
+
+**Purpose**: Manage drilling yard operations (patios de perforación). Full workflow: create patios → assign tasks → complete checklists → upload photo evidence → submit for approval → close.
+
+**Roles**: `admin` (full access, approve) | `terreno` (field worker, execute tasks)
+
+**Demo credentials**:
+- Admin: `admin@lospelambres.cl` / `admin123`
+- Terreno: `pedro@lospelambres.cl` / `terreno123`
+
+**Key directories**:
+- `app/login.tsx` — login screen (token-based auth, AsyncStorage persistence)
+- `app/(tabs)/` — bottom tab navigation (Inicio, Patios, Tareas, Revisión [admin only], Perfil)
+- `app/patio/[id].tsx` — patio detail (Overview, Checklist, Tasks, Evidence, Activity tabs)
+- `app/patio/new.tsx` + `edit.tsx` — create/edit patio forms (admin)
+- `app/task/[id].tsx` — task detail (start task, submit for review, evidence upload)
+- `app/task/new.tsx` + `edit.tsx` — create/edit task forms
+- `app/admin/users.tsx` — user management (admin)
+- `components/` — StatusChip, ProgressBar, PatioCard, TaskCard, ActivityItem, ErrorBoundary
+- `context/AuthContext.tsx` — auth state + token persistence
+- `lib/api.ts` — typed API client for all endpoints
+- `constants/colors.ts` — theme palette (Navy #0F1A2E, Orange #E85D04) + status chip configs
+
+**Packages**: expo-image-picker (camera/gallery evidence), expo-haptics, expo-blur, @tanstack/react-query, expo-router
+
 ### `scripts` (`@workspace/scripts`)
 
 Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
