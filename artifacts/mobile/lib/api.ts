@@ -411,4 +411,5 @@ export const messagesApi = {
   sendMessage: (taskId: string, content: string) =>
     api.post<TaskMessage>(`/messages/task/${taskId}`, { content }),
   adminInbox: (userId: string) => api.get<AdminMessage[]>(`/messages/admin-inbox/${userId}`),
+  deleteMessage: (messageId: string) => api.delete<{ ok: boolean }>(`/messages/${messageId}`),
 };

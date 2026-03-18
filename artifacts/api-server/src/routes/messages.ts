@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, taskMessagesTable, tasksTable, usersTable } from "@workspace/db";
 import { eq, asc } from "drizzle-orm";
-import { authMiddleware, generateId, type AuthRequest } from "../lib/auth.js";
+import { authMiddleware, requireAdmin, generateId, type AuthRequest } from "../lib/auth.js";
 
 const router = Router();
 
@@ -65,6 +65,23 @@ router.post("/task/:taskId", authMiddleware, async (req: AuthRequest, res) => {
       senderNombre: sender[0]?.name ?? "Usuario",
       senderRole: sender[0]?.role ?? "ejecucion",
     });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+// DELETE /messages/:id — admin deletes a message from novedades
+router.delete("/:id", authMiddleware, requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const msg = await db.select().from(taskMessagesTable)
+      .where(eq(taskMessagesTable.id, req.params.id)).limit(1);
+    if (!msg[0]) {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+    await db.delete(taskMessagesTable).where(eq(taskMessagesTable.id, req.params.id));
+    res.json({ ok: true });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "server_error" });

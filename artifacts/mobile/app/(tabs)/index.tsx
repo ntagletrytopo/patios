@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { patiosApi, messagesApi, type AdminMessage, type Novedad } from "@/lib/api";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { PatioCard } from "@/components/PatioCard";
 import { TaskMessagesModal } from "@/components/TaskMessagesModal";
 
@@ -65,49 +65,93 @@ function novedadMeta(n: Novedad): { icon: string; color: string; bg: string } {
   }
 }
 
-function NovedadRow({ item, onOpenMessages }: {
+function NovedadRow({ item, onOpenMessages, onDelete }: {
   item: Novedad;
   onOpenMessages?: (taskId: string, taskNombre: string) => void;
+  onDelete?: (rawId: string) => void;
 }) {
   const C = Colors.light;
+  const [confirming, setConfirming] = React.useState(false);
   const { icon, color, bg } = novedadMeta(item);
   const d = new Date(item.createdAt);
   const timeLabel = d.toLocaleDateString("es-CL", { day: "2-digit", month: "short" }) +
     " " + d.toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" });
 
+  // Raw ID for delete = strip "msg_" prefix
+  const rawId = item.id.startsWith("msg_") ? item.id.slice(4) : null;
+  const canDelete = item.tipo === "mensaje" && !!rawId && !!onDelete;
+
+  const handleRowPress = () => {
+    if (confirming) { setConfirming(false); return; }
+    if (item.tipo === "mensaje" && item.taskId && onOpenMessages) {
+      onOpenMessages(item.taskId, item.descripcion.replace('Mensaje en "', '').replace('"', ''));
+    }
+  };
+
   return (
-    <TouchableOpacity
-      activeOpacity={item.tipo === "mensaje" ? 0.7 : 1}
-      onPress={() => {
-        if (item.tipo === "mensaje" && item.taskId && onOpenMessages) {
-          onOpenMessages(item.taskId, item.descripcion.replace('Mensaje en "', '').replace('"', ''));
-        }
-      }}
-      style={[styles.novedadRow, { borderBottomColor: C.border }]}
-    >
-      <View style={[styles.novedadIcon, { backgroundColor: bg }]}>
-        <Ionicons name={icon as any} size={16} color={color} />
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
-          <Text style={[styles.novedadUser, { color: C.text }]} numberOfLines={1}>
-            {item.userNombre ?? "Sistema"}
-            {item.tipo === "mensaje" && (
-              <Text style={{ color, fontFamily: "Inter_400Regular" }}> · Mensaje</Text>
-            )}
-          </Text>
-          <Text style={[styles.novedadTime, { color: C.textMuted }]}>{timeLabel}</Text>
+    <View style={[
+      styles.novedadRow,
+      { borderBottomColor: C.border, backgroundColor: confirming ? "#FFF5F5" : "#FFFFFF" },
+    ]}>
+      <TouchableOpacity
+        activeOpacity={item.tipo === "mensaje" ? 0.7 : 1}
+        onPress={handleRowPress}
+        style={{ flexDirection: "row", flex: 1, gap: 12, alignItems: "flex-start" }}
+      >
+        <View style={[styles.novedadIcon, { backgroundColor: bg }]}>
+          <Ionicons name={icon as any} size={16} color={color} />
         </View>
-        <Text style={[styles.novedadDesc, { color: C.textSecondary }]} numberOfLines={2}>
-          {item.descripcion}
-        </Text>
-        {item.tipo === "mensaje" && item.content && (
-          <Text style={[styles.novedadContent, { color: C.textMuted, backgroundColor: "#7C3AED10" }]} numberOfLines={2}>
-            "{item.content}"
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+            <Text style={[styles.novedadUser, { color: C.text }]} numberOfLines={1}>
+              {item.userNombre ?? "Sistema"}
+              {item.tipo === "mensaje" && (
+                <Text style={{ color, fontFamily: "Inter_400Regular" }}> · Mensaje</Text>
+              )}
+            </Text>
+            <Text style={[styles.novedadTime, { color: C.textMuted }]}>{timeLabel}</Text>
+          </View>
+          <Text style={[styles.novedadDesc, { color: C.textSecondary }]} numberOfLines={2}>
+            {item.descripcion}
           </Text>
-        )}
-      </View>
-    </TouchableOpacity>
+          {item.tipo === "mensaje" && item.content && (
+            <Text style={[styles.novedadContent, { color: C.textMuted, backgroundColor: "#7C3AED10" }]} numberOfLines={2}>
+              "{item.content}"
+            </Text>
+          )}
+        </View>
+      </TouchableOpacity>
+
+      {/* Delete action — only for messages */}
+      {canDelete && (
+        <View style={styles.deleteCol}>
+          {confirming ? (
+            <View style={styles.confirmRow}>
+              <TouchableOpacity
+                onPress={() => { onDelete!(rawId!); setConfirming(false); }}
+                style={[styles.confirmBtn, { backgroundColor: "#FEE2E2" }]}
+              >
+                <Text style={[styles.confirmBtnText, { color: "#C92A2A" }]}>Eliminar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setConfirming(false)}
+                style={[styles.confirmBtn, { backgroundColor: C.backgroundSecondary }]}
+              >
+                <Text style={[styles.confirmBtnText, { color: C.textMuted }]}>Cancelar</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity
+              onPress={() => setConfirming(true)}
+              style={styles.trashBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="trash-outline" size={16} color={C.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -156,6 +200,14 @@ export default function HomeScreen() {
   const isWeb = Platform.OS === "web";
 
   const [msgModal, setMsgModal] = useState<{ taskId: string; taskNombre: string } | null>(null);
+  const qc = useQueryClient();
+
+  const deleteMsgMut = useMutation({
+    mutationFn: (msgId: string) => messagesApi.deleteMessage(msgId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["dashboard", "admin"] });
+    },
+  });
 
   const adminQ = useQuery({
     queryKey: ["dashboard", "admin"],
@@ -307,6 +359,7 @@ export default function HomeScreen() {
                         key={n.id}
                         item={n}
                         onOpenMessages={(taskId, taskNombre) => setMsgModal({ taskId, taskNombre })}
+                        onDelete={(rawId) => deleteMsgMut.mutate(rawId)}
                       />
                     ))
                   )}
@@ -520,10 +573,10 @@ const styles = StyleSheet.create({
   // ── Novedad rows ─────────────────────────────────────────────
   novedadRow: {
     flexDirection: "row",
-    gap: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderBottomWidth: 1,
+    alignItems: "flex-start",
   },
   novedadIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   novedadUser: { fontSize: 13, fontFamily: "Inter_600SemiBold", flex: 1 },
@@ -539,4 +592,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     marginTop: 2,
   },
+  // ── Delete controls ──────────────────────────────────────────
+  deleteCol: { justifyContent: "flex-start", paddingTop: 2, paddingLeft: 4 },
+  trashBtn: { padding: 4 },
+  confirmRow: { flexDirection: "column", gap: 4, alignItems: "flex-end" },
+  confirmBtn: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  confirmBtnText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
 });
