@@ -9,6 +9,7 @@ import evidence from "./evidence.js";
 import approvals from "./approvals.js";
 import activity from "./activity.js";
 import catalogo from "./catalogo.js";
+import messages from "./messages.js";
 import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -25,6 +26,7 @@ router.use("/evidence", evidence);
 router.use("/approvals", approvals);
 router.use("/activity", activity);
 router.use("/catalogo", catalogo);
+router.use("/messages", messages);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const uploadsDir = path.join(__dirname, "..", "..", "uploads");

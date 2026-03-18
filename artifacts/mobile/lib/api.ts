@@ -194,13 +194,28 @@ export interface AdminDashboard {
 }
 
 export interface UserDashboard {
-  tareasAsignadasHoy: number;
-  patiosActivos: number;
-  tareasVencidas: number;
-  pendientesCorreccion: number;
-  ultimosRegistros: ActivityLog[];
-  misTareas: Task[];
+  kpis: {
+    planificados: number;
+    activos: number;
+    entregados: number;
+    atrasados: number;
+  };
   misPatios: Patio[];
+}
+
+export interface TaskMessage {
+  id: string;
+  taskId: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+  senderNombre: string;
+  senderRole: string;
+}
+
+export interface AdminMessage extends TaskMessage {
+  taskNombre: string | null;
+  patioId: string | null;
 }
 
 // Patios API
@@ -374,4 +389,12 @@ export const catalogoApi = {
     }
     return res.json();
   },
+};
+
+// Messages API
+export const messagesApi = {
+  listForTask: (taskId: string) => api.get<TaskMessage[]>(`/messages/task/${taskId}`),
+  sendMessage: (taskId: string, content: string) =>
+    api.post<TaskMessage>(`/messages/task/${taskId}`, { content }),
+  adminInbox: (userId: string) => api.get<AdminMessage[]>(`/messages/admin-inbox/${userId}`),
 };

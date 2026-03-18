@@ -34,6 +34,7 @@ import { StatusChip } from "@/components/StatusChip";
 import { ProgressBar } from "@/components/ProgressBar";
 import { TaskCard } from "@/components/TaskCard";
 import { ActivityItem } from "@/components/ActivityItem";
+import { TaskMessagesModal } from "@/components/TaskMessagesModal";
 
 const CHECKLIST_RESULTS: { label: string; value: ChecklistResult; icon: string }[] = [
   { label: "Cumple", value: "cumple", icon: "checkmark-circle" },
@@ -140,6 +141,9 @@ function EjecucionPatioView({ id }: { id: string }) {
   const [finishComment, setFinishComment] = useState("");
   const [finishing, setFinishing] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);
+
+  // Messages modal state
+  const [msgModal, setMsgModal] = useState<{ taskId: string; taskNombre: string } | null>(null);
 
   // Extra activity modal state
   const [extraModal, setExtraModal] = useState<{ insertAfterOrden: number } | null>(null);
@@ -514,6 +518,16 @@ function EjecucionPatioView({ id }: { id: string }) {
                     )}
                   </View>
                 )}
+
+                {/* Messages button */}
+                <TouchableOpacity
+                  style={[estilos.msgBtn, { borderTopColor: C.border }]}
+                  onPress={() => setMsgModal({ taskId: task.id, taskNombre: task.nombre })}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="chatbubble-ellipses-outline" size={14} color={C.info} />
+                  <Text style={[estilos.msgBtnText, { color: C.info }]}>Mensajes</Text>
+                </TouchableOpacity>
               </View>
 
               {/* "+ Agregar actividad extra" between cards */}
@@ -712,6 +726,16 @@ function EjecucionPatioView({ id }: { id: string }) {
           </Pressable>
         </Pressable>
       </Modal>
+
+      {/* Messages modal */}
+      {msgModal && (
+        <TaskMessagesModal
+          visible={!!msgModal}
+          onClose={() => setMsgModal(null)}
+          taskId={msgModal.taskId}
+          taskNombre={msgModal.taskNombre}
+        />
+      )}
     </View>
   );
 }
@@ -811,6 +835,8 @@ const estilos = StyleSheet.create({
   taskActions: { flexDirection: "row", borderTopWidth: 1, gap: 1 },
   actionBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 10, paddingHorizontal: 12 },
   actionBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  msgBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 8, borderTopWidth: 1 },
+  msgBtnText: { fontSize: 12, fontFamily: "Inter_500Medium" },
   empty: { alignItems: "center", gap: 10, paddingTop: 60 },
   emptyText: { fontSize: 14, fontFamily: "Inter_400Regular" },
   // Modal
@@ -852,6 +878,7 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
   const [reordering, setReordering] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteModal, setDeleteModal] = useState(false);
+  const [adminMsgModal, setAdminMsgModal] = useState<{ taskId: string; taskNombre: string } | null>(null);
 
   const patioQ = useQuery({ queryKey: ["patio", id], queryFn: () => patiosApi.get(id) });
   const checklistQ = useQuery({
@@ -1220,11 +1247,20 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
               </View>
             ) : (
               (tasksQ.data ?? []).map(t => (
-                <TaskCard
-                  key={t.id}
-                  task={t}
-                  onPress={() => router.push({ pathname: "/task/[id]", params: { id: t.id } })}
-                />
+                <View key={t.id} style={{ marginBottom: 2 }}>
+                  <TaskCard
+                    task={t}
+                    onPress={() => router.push({ pathname: "/task/[id]", params: { id: t.id } })}
+                  />
+                  <TouchableOpacity
+                    style={[estilos.msgBtn, { borderTopColor: Colors.light.border }]}
+                    onPress={() => setAdminMsgModal({ taskId: t.id, taskNombre: t.nombre })}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="chatbubble-ellipses-outline" size={14} color={Colors.light.info} />
+                    <Text style={[estilos.msgBtnText, { color: Colors.light.info }]}>Mensajes</Text>
+                  </TouchableOpacity>
+                </View>
               ))
             )}
           </View>
@@ -1397,6 +1433,16 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
           </View>
         </View>
       </Modal>
+
+      {/* Admin messages modal */}
+      {adminMsgModal && (
+        <TaskMessagesModal
+          visible={!!adminMsgModal}
+          onClose={() => setAdminMsgModal(null)}
+          taskId={adminMsgModal.taskId}
+          taskNombre={adminMsgModal.taskNombre}
+        />
+      )}
     </View>
   );
 }

@@ -7,3 +7,4 @@ export * from "./approvals";
 export * from "./activity";
 export * from "./catalogo";
 export * from "./user_patios";
+export * from "./messages";

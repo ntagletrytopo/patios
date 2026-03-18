@@ -415,32 +415,31 @@ router.get("/dashboard/admin", authMiddleware, async (req: AuthRequest, res) => 
 router.get("/dashboard/user", authMiddleware, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
-    const userRow = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
-    const isEjecucion = userRow[0]?.role === "ejecucion";
+
+    // Get patios in this user's portfolio
+    const portfolio = await db.select().from(userPatiosTable).where(eq(userPatiosTable.userId, userId));
+    const portfolioIds = portfolio.map(p => p.patioId);
+
+    const allPatios = portfolioIds.length > 0
+      ? await db.select().from(patiosTable).then(rows => rows.filter(p => portfolioIds.includes(p.id)))
+      : [];
+
     const allTasks = await db.select().from(tasksTable);
-    const allPatios = isEjecucion
-      ? await db.select().from(patiosTable)
-      : await db.select().from(patiosTable).where(eq(patiosTable.responsableId, userId));
-    const activity = await db.select().from(activityLogTable).where(eq(activityLogTable.userId, userId));
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const now = new Date();
 
-    const tareasHoy = allTasks.filter(t => {
-      if (!t.fechaCompromiso) return false;
-      const d = new Date(t.fechaCompromiso);
-      return d >= today && d < tomorrow;
-    }).length;
-
-    const tareasVencidas = allTasks.filter(t =>
-      t.fechaCompromiso && new Date(t.fechaCompromiso) < new Date() &&
-      !["completada", "aprobada"].includes(t.status)
-    ).length;
-
-    const pendientesCorreccion = allTasks.filter(t => t.status === "rechazada").length
-      + allPatios.filter(p => p.status === "observado").length;
+    // KPIs based on patio status + fechas
+    const kpis = {
+      planificados: allPatios.filter(p => p.status === "planificado").length,
+      activos: allPatios.filter(p => p.status === "en_ejecucion").length,
+      entregados: allPatios.filter(p => ["entregado", "cerrado", "finalizado"].includes(p.status)).length,
+      atrasados: allPatios.filter(p => {
+        // Atrasado = has a planned end date, not finalizado, and date is past
+        const sinTerminar = !["entregado", "cerrado", "finalizado"].includes(p.status);
+        const fechaFin = (p as any).fechaFinPlanificada || (p as any).fechaFin;
+        return sinTerminar && fechaFin && new Date(fechaFin) < now;
+      }).length,
+    };
 
     const checklist = await db.select().from(checklistItemsTable);
 
@@ -448,24 +447,14 @@ router.get("/dashboard/user", authMiddleware, async (req: AuthRequest, res) => {
       const patioTasks = allTasks.filter(t => t.patioId === patio.id);
       const patioChecklist = checklist.filter(c => c.patioId === patio.id);
       const totalTareas = patioTasks.length;
-      const tareasCompletadas = patioTasks.filter(t => t.status === "completada" || t.status === "aprobada").length;
+      const tareasCompletadas = patioTasks.filter(t => ["completada", "aprobada"].includes(t.status)).length;
       const checklistDone = patioChecklist.filter(i => i.resultado !== "pendiente").length;
       const checklistProgress = patioChecklist.length > 0 ? checklistDone / patioChecklist.length : 0;
       return { ...patio, totalTareas, tareasCompletadas, checklistProgress, responsableNombre: null };
     });
 
     res.json({
-      tareasAsignadasHoy: tareasHoy,
-      patiosActivos: allPatios.filter(p => !["entregado", "cerrado"].includes(p.status)).length,
-      tareasVencidas,
-      pendientesCorreccion,
-      ultimosRegistros: activity
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .slice(0, 5)
-        .map(a => ({ ...a, userNombre: null })),
-      misTareas: allTasks.slice(0, 10).map(t => ({
-        ...t, responsableNombre: null, patioNombre: null, patioCodigo: null,
-      })),
+      kpis,
       misPatios: patiosConStats,
     });
   } catch (err) {
