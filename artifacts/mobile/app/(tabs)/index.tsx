@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ActivityIndicator,
   Platform,
@@ -200,7 +201,32 @@ export default function HomeScreen() {
   const isWeb = Platform.OS === "web";
 
   const [msgModal, setMsgModal] = useState<{ taskId: string; taskNombre: string } | null>(null);
+  const [novedadesClearedAt, setNovedadesClearedAt] = useState(0);
+  const [adminMsgsClearedAt, setAdminMsgsClearedAt] = useState(0);
   const qc = useQueryClient();
+
+  // Load "cleared at" timestamps from local storage
+  useEffect(() => {
+    if (!user) return;
+    AsyncStorage.getItem(`novedades_cleared_${user.id}`).then(v => {
+      if (v) setNovedadesClearedAt(parseInt(v));
+    });
+    AsyncStorage.getItem(`adminmsgs_cleared_${user.id}`).then(v => {
+      if (v) setAdminMsgsClearedAt(parseInt(v));
+    });
+  }, [user?.id]);
+
+  const clearNovedades = () => {
+    const now = Date.now();
+    setNovedadesClearedAt(now);
+    if (user) AsyncStorage.setItem(`novedades_cleared_${user.id}`, now.toString());
+  };
+
+  const clearAdminMsgs = () => {
+    const now = Date.now();
+    setAdminMsgsClearedAt(now);
+    if (user) AsyncStorage.setItem(`adminmsgs_cleared_${user.id}`, now.toString());
+  };
 
   const deleteMsgMut = useMutation({
     mutationFn: (msgId: string) => messagesApi.deleteMessage(msgId),
@@ -226,7 +252,7 @@ export default function HomeScreen() {
     queryKey: ["admin-inbox", user?.id],
     queryFn: () => messagesApi.adminInbox(user!.id),
     enabled: !!user && !isAdmin,
-    refetchInterval: 30000,
+    refetchInterval: 15000,
   });
 
   const q = isAdmin ? adminQ : userQ;
@@ -277,7 +303,8 @@ export default function HomeScreen() {
 
         {/* ── Admin Dashboard ───────────────────────────────── */}
         {isAdmin && adminQ.data && (() => {
-          const { kpis, novedades } = adminQ.data;
+          const { kpis, novedades: rawNovedades } = adminQ.data;
+          const novedades = rawNovedades.filter(n => new Date(n.createdAt).getTime() > novedadesClearedAt);
           return (
             <>
               {/* KPI grid — primera fila: Total + Activos */}
@@ -339,11 +366,19 @@ export default function HomeScreen() {
               <View style={styles.section}>
                 <View style={styles.sectionHeader}>
                   <Text style={[styles.sectionTitle, { color: C.text }]}>Novedades</Text>
-                  {novedades.length > 0 && (
-                    <View style={[styles.badge, { backgroundColor: C.navy }]}>
-                      <Text style={styles.badgeText}>{novedades.length}</Text>
-                    </View>
-                  )}
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    {novedades.length > 0 && (
+                      <View style={[styles.badge, { backgroundColor: C.navy }]}>
+                        <Text style={styles.badgeText}>{novedades.length}</Text>
+                      </View>
+                    )}
+                    {rawNovedades.length > 0 && (
+                      <TouchableOpacity onPress={clearNovedades} style={styles.clearBtn}>
+                        <Ionicons name="trash-outline" size={13} color={C.textMuted} />
+                        <Text style={[styles.clearBtnText, { color: C.textMuted }]}>Limpiar</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 </View>
                 <View style={[styles.card, { backgroundColor: "#FFFFFF" }]}>
                   {novedades.length === 0 ? (
@@ -436,39 +471,53 @@ export default function HomeScreen() {
             )}
 
             {/* Mensajes del Admin */}
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Text style={[styles.sectionTitle, { color: C.text }]}>Mensajes del Administrador</Text>
-                {(adminMsgsQ.data ?? []).length > 0 && (
-                  <View style={[styles.badge, { backgroundColor: C.accent }]}>
-                    <Text style={styles.badgeText}>{(adminMsgsQ.data ?? []).length}</Text>
+            {(() => {
+              const allAdminMsgs = adminMsgsQ.data ?? [];
+              const filteredAdminMsgs = allAdminMsgs.filter(m => new Date(m.createdAt).getTime() > adminMsgsClearedAt);
+              return (
+                <View style={styles.section}>
+                  <View style={styles.sectionHeader}>
+                    <Text style={[styles.sectionTitle, { color: C.text }]}>Mensajes del Administrador</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      {filteredAdminMsgs.length > 0 && (
+                        <View style={[styles.badge, { backgroundColor: C.accent }]}>
+                          <Text style={styles.badgeText}>{filteredAdminMsgs.length}</Text>
+                        </View>
+                      )}
+                      {allAdminMsgs.length > 0 && (
+                        <TouchableOpacity onPress={clearAdminMsgs} style={styles.clearBtn}>
+                          <Ionicons name="trash-outline" size={13} color={C.textMuted} />
+                          <Text style={[styles.clearBtnText, { color: C.textMuted }]}>Limpiar</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   </View>
-                )}
-              </View>
-              <View style={[styles.card, { backgroundColor: "#FFFFFF" }]}>
-                {adminMsgsQ.isLoading ? (
-                  <ActivityIndicator color={C.accent} style={{ paddingVertical: 24 }} />
-                ) : (adminMsgsQ.data ?? []).length === 0 ? (
-                  <View style={styles.emptyCenter}>
-                    <Ionicons name="chatbubble-ellipses-outline" size={32} color={C.border} />
-                    <Text style={[styles.emptyText, { color: C.textMuted }]}>
-                      Sin mensajes del administrador
-                    </Text>
+                  <View style={[styles.card, { backgroundColor: "#FFFFFF" }]}>
+                    {adminMsgsQ.isLoading ? (
+                      <ActivityIndicator color={C.accent} style={{ paddingVertical: 24 }} />
+                    ) : filteredAdminMsgs.length === 0 ? (
+                      <View style={styles.emptyCenter}>
+                        <Ionicons name="chatbubble-ellipses-outline" size={32} color={C.border} />
+                        <Text style={[styles.emptyText, { color: C.textMuted }]}>
+                          Sin mensajes del administrador
+                        </Text>
+                      </View>
+                    ) : (
+                      filteredAdminMsgs.slice(0, 5).map(msg => (
+                        <AdminMsgRow
+                          key={msg.id}
+                          msg={msg}
+                          onPress={() => setMsgModal({
+                            taskId: msg.taskId,
+                            taskNombre: msg.taskNombre ?? "Actividad",
+                          })}
+                        />
+                      ))
+                    )}
                   </View>
-                ) : (
-                  (adminMsgsQ.data ?? []).slice(0, 5).map(msg => (
-                    <AdminMsgRow
-                      key={msg.id}
-                      msg={msg}
-                      onPress={() => setMsgModal({
-                        taskId: msg.taskId,
-                        taskNombre: msg.taskNombre ?? "Actividad",
-                      })}
-                    />
-                  ))
-                )}
-              </View>
-            </View>
+                </View>
+              );
+            })()}
           </>
         )}
       </ScrollView>
@@ -592,6 +641,9 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     marginTop: 2,
   },
+  // ── Clear button ─────────────────────────────────────────────
+  clearBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: "#F1F5F9" },
+  clearBtnText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   // ── Delete controls ──────────────────────────────────────────
   deleteCol: { justifyContent: "flex-start", paddingTop: 2, paddingLeft: 4 },
   trashBtn: { padding: 4 },
