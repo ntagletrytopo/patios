@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Colors from "@/constants/colors";
 import { catalogoApi, patiosApi } from "@/lib/api";
+import { DatePickerModal } from "@/components/DatePickerModal";
 
 export default function NewPatioScreen() {
   const C = Colors.light;
@@ -27,6 +28,7 @@ export default function NewPatioScreen() {
 
   const [nombre, setNombre] = useState("");
   const [fechaPlanificada, setFechaPlanificada] = useState("");
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [observaciones, setObservaciones] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -153,12 +155,42 @@ export default function NewPatioScreen() {
 
           <View style={styles.fieldDivider} />
 
-          <Field
-            label="Fecha Planificada"
+          <View style={{ gap: 4 }}>
+            <Text style={[styles.fieldLabel, { color: C.textSecondary }]}>Fecha Planificada</Text>
+            <TouchableOpacity
+              onPress={() => setShowDatePicker(true)}
+              style={[styles.dateBtn, { borderColor: fechaPlanificada ? C.accent : C.border }]}
+            >
+              <Ionicons
+                name="calendar-outline"
+                size={18}
+                color={fechaPlanificada ? C.accent : C.textMuted}
+              />
+              <Text style={[styles.dateBtnText, { color: fechaPlanificada ? C.text : C.textMuted }]}>
+                {fechaPlanificada
+                  ? new Date(fechaPlanificada + "T12:00:00").toLocaleDateString("es-CL", {
+                      weekday: "long", day: "numeric", month: "long", year: "numeric",
+                    })
+                  : "Seleccionar fecha..."}
+              </Text>
+              {fechaPlanificada ? (
+                <TouchableOpacity
+                  onPress={e => { e.stopPropagation?.(); setFechaPlanificada(""); }}
+                  hitSlop={10}
+                >
+                  <Ionicons name="close-circle" size={18} color={C.textMuted} />
+                </TouchableOpacity>
+              ) : (
+                <Ionicons name="chevron-forward" size={16} color={C.textMuted} />
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <DatePickerModal
+            visible={showDatePicker}
             value={fechaPlanificada}
-            onChangeText={setFechaPlanificada}
-            placeholder="YYYY-MM-DD"
-            keyboardType="numbers-and-punctuation"
+            onConfirm={date => { setFechaPlanificada(date); setShowDatePicker(false); }}
+            onCancel={() => setShowDatePicker(false)}
           />
 
           <View style={styles.fieldDivider} />
@@ -326,6 +358,22 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.8, marginBottom: 12 },
   field: { gap: 4 },
   fieldLabel: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  dateBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderWidth: 1.5,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    backgroundColor: "#FFFFFF",
+  },
+  dateBtnText: {
+    flex: 1,
+    fontSize: 15,
+    fontFamily: "Inter_400Regular",
+    textTransform: "capitalize",
+  },
   fieldInput: {
     fontSize: 15,
     fontFamily: "Inter_400Regular",
