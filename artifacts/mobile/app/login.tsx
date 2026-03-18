@@ -42,7 +42,7 @@ export default function LoginScreen() {
 
   const fillDemo = (role: "admin" | "terreno") => {
     if (role === "admin") {
-      setEmail("admin@lospelambres.cl");
+      setEmail("ntagle@pelambres.cl");
       setPassword("admin123");
     } else {
       setEmail("pedro@lospelambres.cl");
