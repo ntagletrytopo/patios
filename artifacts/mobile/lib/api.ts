@@ -57,7 +57,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  role: "admin" | "terreno";
+  role: "admin" | "terreno" | "ejecucion";
   active: boolean;
   createdAt: string;
 }
@@ -119,6 +119,10 @@ export interface Task {
   observaciones?: string | null;
   orden: number;
   duracionDias: number;
+  fechaInicioReal?: string | null;
+  fechaFinReal?: string | null;
+  estadoEjecucion?: string | null;
+  comentarioEjecucion?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -238,11 +242,26 @@ export const tasksApi = {
     nombre: string; descripcion: string | null; responsableId: string | null;
     fechaCompromiso: string | null; status: TaskStatus; prioridad: TaskPriority;
     observaciones: string; orden: number; duracionDias: number;
+    fechaInicioReal: string | null; fechaFinReal: string | null;
+    estadoEjecucion: string | null; comentarioEjecucion: string | null;
   }>) => api.patch<Task>(`/tasks/${id}`, data),
   reorder: (taskIds: string[]) =>
     api.post<{ success: boolean }>("/tasks/reorder", { taskIds }),
   submitReview: (id: string, observaciones?: string) =>
     api.post<Task>(`/tasks/${id}/submit-review`, { observaciones }),
+  startTask: (id: string) =>
+    api.patch<Task>(`/tasks/${id}`, {
+      fechaInicioReal: new Date().toISOString(),
+      status: "en_progreso",
+      estadoEjecucion: "proceso",
+    }),
+  setEstado: (id: string, estado: "proceso" | "detenido", comentario?: string) =>
+    api.patch<Task>(`/tasks/${id}`, { estadoEjecucion: estado, comentarioEjecucion: comentario ?? null }),
+  finishTask: (id: string) =>
+    api.patch<Task>(`/tasks/${id}`, {
+      fechaFinReal: new Date().toISOString(),
+      status: "completada",
+    }),
 };
 
 // Checklist API

@@ -69,15 +69,19 @@ export default function TabLayout() {
       />
       <Tabs.Screen
         name="tasks"
-        options={{
-          title: "Tareas",
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="checklist" tintColor={color} size={22} />
-            ) : (
-              <Ionicons name="checkmark-circle-outline" size={22} color={color} />
-            ),
-        }}
+        options={
+          isAdmin
+            ? {
+                title: "Tareas",
+                tabBarIcon: ({ color }) =>
+                  isIOS ? (
+                    <SymbolView name="checklist" tintColor={color} size={22} />
+                  ) : (
+                    <Ionicons name="checkmark-circle-outline" size={22} color={color} />
+                  ),
+              }
+            : { href: null }
+        }
       />
       <Tabs.Screen
         name="approvals"

@@ -90,7 +90,7 @@ export default function HomeScreen() {
             color={isAdmin ? C.accent : C.textSecondary}
           />
           <Text style={[styles.roleText, { color: isAdmin ? C.accent : C.textSecondary }]}>
-            {isAdmin ? "Administrador" : "Terreno"}
+            {isAdmin ? "Administrador" : "Ejecución"}
           </Text>
         </View>
       </View>
@@ -136,7 +136,7 @@ export default function HomeScreen() {
         </>
       )}
 
-      {/* Terreno Dashboard */}
+      {/* Ejecución Dashboard */}
       {!isAdmin && userQ.data && (
         <>
           <View style={styles.statsRow}>
@@ -168,8 +168,8 @@ export default function HomeScreen() {
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: C.text }]}>Mis Tareas</Text>
-                <TouchableOpacity onPress={() => router.push("/(tabs)/tasks")}>
-                  <Text style={[styles.seeAll, { color: C.accent }]}>Ver todas</Text>
+                <TouchableOpacity onPress={() => router.push("/(tabs)/patios")}>
+                  <Text style={[styles.seeAll, { color: C.accent }]}>Ver patios</Text>
                 </TouchableOpacity>
               </View>
               {userQ.data.misTareas.slice(0, 4).map(t => (

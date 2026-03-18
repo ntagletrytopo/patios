@@ -70,7 +70,7 @@ export default function ProfileScreen() {
         <View style={[styles.rolePill, { backgroundColor: isAdmin ? C.accent + "30" : "rgba(255,255,255,0.15)" }]}>
           <Ionicons name={isAdmin ? "shield-outline" : "construct-outline"} size={12} color={isAdmin ? C.accent : "rgba(255,255,255,0.8)"} />
           <Text style={[styles.roleText, { color: isAdmin ? C.accent : "rgba(255,255,255,0.8)" }]}>
-            {isAdmin ? "Administrador" : "Usuario Terreno"}
+            {isAdmin ? "Administrador" : "Ejecución"}
           </Text>
         </View>
       </View>
@@ -103,7 +103,7 @@ export default function ProfileScreen() {
         <View style={[styles.card, { backgroundColor: "#FFFFFF" }]}>
           <SettingRow icon="mail-outline" label="Correo" value={user?.email} />
           <View style={[styles.divider, { backgroundColor: C.border }]} />
-          <SettingRow icon="shield-outline" label="Rol" value={isAdmin ? "Administrador" : "Terreno"} />
+          <SettingRow icon="shield-outline" label="Rol" value={isAdmin ? "Administrador" : "Ejecución"} />
           <View style={[styles.divider, { backgroundColor: C.border }]} />
           <SettingRow
             icon="time-outline"

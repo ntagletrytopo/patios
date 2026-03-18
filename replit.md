@@ -97,26 +97,38 @@ Expo React Native app for field workers at Minera Los Pelambres — "Patios App"
 
 **Purpose**: Manage drilling yard operations (patios de perforación). Full workflow: create patios → assign tasks → complete checklists → upload photo evidence → submit for approval → close.
 
-**Roles**: `admin` (full access, approve) | `terreno` (field worker, execute tasks)
+**Roles**: `admin` (full access, approve) | `ejecucion` (field execution worker — formerly `terreno`)
 
 **Demo credentials**:
-- Admin: `admin@lospelambres.cl` / `admin123`
-- Terreno: `pedro@lospelambres.cl` / `terreno123`
+- Admin: `ntagle@pelambres.cl` / `admin123`
+- Ejecución: `pedro@lospelambres.cl` / `terreno123`
+
+**Workflow**:
+1. Admin creates patio → tasks auto-created from `catalogo_actividades` table (25 activities)
+2. Admin sets durations per task
+3. Ejecución user opens patio → Iniciar → toggle Proceso/Detenido → Finalizar (requires photo evidence)
+4. All tasks completed → patio auto-submits to "en_revision" + approval record created
+5. Admin approves → patio becomes Finalizado
 
 **Key directories**:
-- `app/login.tsx` — login screen (token-based auth, AsyncStorage persistence)
-- `app/(tabs)/` — bottom tab navigation (Inicio, Patios, Tareas, Revisión [admin only], Perfil)
-- `app/patio/[id].tsx` — patio detail (Overview, Checklist, Tasks, Evidence, Activity tabs)
+- `app/login.tsx` — login screen (token-based auth, AsyncStorage persistence, "Ejecución" demo button)
+- `app/(tabs)/` — bottom tab navigation (admin: Inicio, Patios, Tareas, Revisión, Perfil | ejecucion: Inicio, Patios, Perfil)
+- `app/patio/[id].tsx` — patio detail; `PatioDetailScreen` wrapper routes to `AdminPatioDetailScreen` or `EjecucionPatioView` based on role
 - `app/patio/new.tsx` + `edit.tsx` — create/edit patio forms (admin)
 - `app/task/[id].tsx` — task detail (start task, submit for review, evidence upload)
-- `app/task/new.tsx` + `edit.tsx` — create/edit task forms
+- `app/task/new.tsx` + `edit.tsx` — create/edit task forms (admin)
 - `app/admin/users.tsx` — user management (admin)
 - `components/` — StatusChip, ProgressBar, PatioCard, TaskCard, ActivityItem, ErrorBoundary
 - `context/AuthContext.tsx` — auth state + token persistence
-- `lib/api.ts` — typed API client for all endpoints
-- `constants/colors.ts` — theme palette (Navy #0F1A2E, Orange #E85D04) + status chip configs
+- `lib/api.ts` — typed API client; Task type has execution fields (fechaInicioReal, fechaFinReal, estadoEjecucion, comentarioEjecucion); tasksApi.startTask/setEstado/finishTask
+- `constants/colors.ts` — theme palette (Navy #0F1A2E, Golden Yellow #EAAB20, Teal #00778B) + status chip configs
 
-**Packages**: expo-image-picker (camera/gallery evidence), expo-haptics, expo-blur, @tanstack/react-query, expo-router
+**API routes**:
+- `POST /patios` — creates patio + auto-creates tasks from catalogo_actividades + checklist items
+- `PATCH /tasks/:id` — supports execution fields; when status=completada and all tasks done → auto-submits patio to en_revision
+- `GET /catalogo` — list catalog activities; `POST /catalogo` — add; `DELETE /catalogo/:id` — remove; `GET /catalogo/export` — xlsx; `POST /catalogo/import` — upload xlsx
+
+**Packages**: expo-image-picker (camera/gallery evidence), expo-haptics, expo-blur, @tanstack/react-query, expo-router, xlsx, multer (server-side file upload for catalog import)
 
 ### `scripts` (`@workspace/scripts`)
 

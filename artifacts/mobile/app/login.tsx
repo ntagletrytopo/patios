@@ -151,7 +151,7 @@ export default function LoginScreen() {
               ]}
             >
               <Ionicons name="construct-outline" size={14} color={C.accentLight} />
-              <Text style={[styles.demoBtnText, { color: "#FFFFFF" }]}>Terreno</Text>
+              <Text style={[styles.demoBtnText, { color: "#FFFFFF" }]}>Ejecución</Text>
             </Pressable>
           </View>
         </View>

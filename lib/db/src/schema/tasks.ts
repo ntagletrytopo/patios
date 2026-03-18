@@ -31,6 +31,10 @@ export const tasksTable = pgTable("tasks", {
   observaciones: text("observaciones"),
   orden: integer("orden").notNull().default(0),
   duracionDias: integer("duracion_dias").notNull().default(1),
+  fechaInicioReal: timestamp("fecha_inicio_real"),
+  fechaFinReal: timestamp("fecha_fin_real"),
+  estadoEjecucion: text("estado_ejecucion"),
+  comentarioEjecucion: text("comentario_ejecucion"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

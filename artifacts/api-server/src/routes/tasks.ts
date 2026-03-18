@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { db, tasksTable, patiosTable, usersTable, approvalsTable } from "@workspace/db";
-import { eq, and, inArray } from "drizzle-orm";
+import { db, tasksTable, patiosTable, usersTable, approvalsTable, catalogoActividadesTable } from "@workspace/db";
+import { eq, and, inArray, asc } from "drizzle-orm";
 import { authMiddleware, requireAdmin, generateId, type AuthRequest } from "../lib/auth.js";
 import { logActivity } from "../lib/activity.js";
 
@@ -137,7 +137,8 @@ router.get("/:id", authMiddleware, async (req, res) => {
 });
 
 router.patch("/:id", authMiddleware, async (req: AuthRequest, res) => {
-  const { nombre, descripcion, responsableId, fechaCompromiso, status, prioridad, observaciones, orden, duracionDias } = req.body;
+  const { nombre, descripcion, responsableId, fechaCompromiso, status, prioridad, observaciones, orden, duracionDias,
+    fechaInicioReal, fechaFinReal, estadoEjecucion, comentarioEjecucion } = req.body;
   try {
     const existing = await db.select().from(tasksTable).where(eq(tasksTable.id, req.params.id)).limit(1);
     if (!existing[0]) {
@@ -155,6 +156,10 @@ router.patch("/:id", authMiddleware, async (req: AuthRequest, res) => {
     if (observaciones !== undefined) updates.observaciones = observaciones;
     if (typeof orden === "number") updates.orden = orden;
     if (typeof duracionDias === "number") updates.duracionDias = duracionDias;
+    if (fechaInicioReal !== undefined) updates.fechaInicioReal = fechaInicioReal ? new Date(fechaInicioReal) : null;
+    if (fechaFinReal !== undefined) updates.fechaFinReal = fechaFinReal ? new Date(fechaFinReal) : null;
+    if (estadoEjecucion !== undefined) updates.estadoEjecucion = estadoEjecucion;
+    if (comentarioEjecucion !== undefined) updates.comentarioEjecucion = comentarioEjecucion;
 
     await db.update(tasksTable).set(updates).where(eq(tasksTable.id, req.params.id));
 
@@ -168,6 +173,37 @@ router.patch("/:id", authMiddleware, async (req: AuthRequest, res) => {
         estadoAnterior: prev.status,
         estadoNuevo: status,
       });
+
+      // Auto-submit patio for approval when all tasks completed
+      if (status === "completada") {
+        const allTasks = await db.select().from(tasksTable).where(eq(tasksTable.patioId, prev.patioId));
+        const allDone = allTasks.every(t =>
+          t.id === req.params.id ? true : (t.status === "completada" || t.status === "aprobada")
+        );
+        if (allDone && allTasks.length > 0) {
+          const { patiosTable: pt, approvalsTable: at } = { patiosTable, approvalsTable };
+          const patioRow = await db.select().from(pt).where(eq(pt.id, prev.patioId)).limit(1);
+          if (patioRow[0] && !["en_revision", "entregado", "cerrado"].includes(patioRow[0].status)) {
+            await db.update(pt).set({ status: "en_revision", updatedAt: new Date() }).where(eq(pt.id, prev.patioId));
+            await db.insert(at).values({
+              id: generateId(),
+              targetType: "patio",
+              targetId: prev.patioId,
+              status: "pendiente",
+              requesterId: req.userId!,
+              observaciones: "Todas las actividades completadas — enviado automáticamente",
+            });
+            await logActivity({
+              userId: req.userId,
+              patioId: prev.patioId,
+              accion: "PATIO_STATUS_CHANGED",
+              descripcion: "Patio enviado a revisión automáticamente (100% actividades)",
+              estadoAnterior: patioRow[0].status,
+              estadoNuevo: "en_revision",
+            });
+          }
+        }
+      }
     }
 
     const tasks = await db.select().from(tasksTable).where(eq(tasksTable.id, req.params.id)).limit(1);

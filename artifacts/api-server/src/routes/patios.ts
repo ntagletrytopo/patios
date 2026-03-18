@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { db, patiosTable, tasksTable, checklistItemsTable, evidenceTable, activityLogTable, usersTable, approvalsTable } from "@workspace/db";
-import { eq, and, inArray } from "drizzle-orm";
+import { db, patiosTable, tasksTable, checklistItemsTable, evidenceTable, activityLogTable, usersTable, approvalsTable, catalogoActividadesTable } from "@workspace/db";
+import { eq, and, inArray, asc } from "drizzle-orm";
 import { authMiddleware, requireAdmin, generateId, type AuthRequest } from "../lib/auth.js";
 import { logActivity } from "../lib/activity.js";
 
@@ -111,6 +111,25 @@ router.post("/", authMiddleware, requireAdmin, async (req: AuthRequest, res) => 
         id: checklistId, patioId: id,
         orden: item.orden, nombre: item.nombre, descripcion: item.descripcion,
         resultado: "pendiente",
+      });
+    }
+
+    // Auto-create tasks from catalog
+    const catalogo = await db
+      .select()
+      .from(catalogoActividadesTable)
+      .where(eq(catalogoActividadesTable.activo, true))
+      .orderBy(asc(catalogoActividadesTable.orden));
+    for (const actividad of catalogo) {
+      await db.insert(tasksTable).values({
+        id: generateId(),
+        patioId: id,
+        nombre: actividad.nombre,
+        descripcion: actividad.descripcion ?? null,
+        orden: actividad.orden,
+        duracionDias: 1,
+        prioridad: "media",
+        status: "pendiente",
       });
     }
 
@@ -296,8 +315,12 @@ router.get("/dashboard/admin", authMiddleware, async (req: AuthRequest, res) => 
 router.get("/dashboard/user", authMiddleware, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId!;
-    const allTasks = await db.select().from(tasksTable).where(eq(tasksTable.responsableId, userId));
-    const allPatios = await db.select().from(patiosTable).where(eq(patiosTable.responsableId, userId));
+    const userRow = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+    const isEjecucion = userRow[0]?.role === "ejecucion";
+    const allTasks = await db.select().from(tasksTable);
+    const allPatios = isEjecucion
+      ? await db.select().from(patiosTable)
+      : await db.select().from(patiosTable).where(eq(patiosTable.responsableId, userId));
     const activity = await db.select().from(activityLogTable).where(eq(activityLogTable.userId, userId));
 
     const today = new Date();
@@ -319,11 +342,10 @@ router.get("/dashboard/user", authMiddleware, async (req: AuthRequest, res) => {
     const pendientesCorreccion = allTasks.filter(t => t.status === "rechazada").length
       + allPatios.filter(p => p.status === "observado").length;
 
-    const tasks = await db.select().from(tasksTable);
     const checklist = await db.select().from(checklistItemsTable);
 
     const patiosConStats = allPatios.map(patio => {
-      const patioTasks = tasks.filter(t => t.patioId === patio.id);
+      const patioTasks = allTasks.filter(t => t.patioId === patio.id);
       const patioChecklist = checklist.filter(c => c.patioId === patio.id);
       const totalTareas = patioTasks.length;
       const tareasCompletadas = patioTasks.filter(t => t.status === "completada" || t.status === "aprobada").length;

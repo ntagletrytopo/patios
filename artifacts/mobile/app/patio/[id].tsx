@@ -113,13 +113,455 @@ function ChecklistRow({ item, patioId, canEdit }: { item: any; patioId: string; 
   );
 }
 
-type Tab = "overview" | "checklist" | "tasks" | "planificacion" | "evidence" | "activity";
+// ─── Ejecución Patio View ────────────────────────────────────────────────────
 
-export default function PatioDetailScreen() {
+function EjecucionPatioView({ id }: { id: string }) {
   const C = Colors.light;
   const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === "web";
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const qc = useQueryClient();
+
+  const patioQ = useQuery({ queryKey: ["patio", id], queryFn: () => patiosApi.get(id) });
+  const tasksQ = useQuery({
+    queryKey: ["tasks", "patio", id],
+    queryFn: () => tasksApi.list({ patioId: id }),
+  });
+
+  const patio = patioQ.data;
+  const tasks = [...(tasksQ.data ?? [])].sort((a, b) => a.orden - b.orden);
+  const total = tasks.length;
+  const done = tasks.filter(t => t.status === "completada" || t.status === "aprobada").length;
+  const progress = total > 0 ? done / total : 0;
+
+  // Finish task modal state
+  const [finishModal, setFinishModal] = useState<{ taskId: string; taskNombre: string } | null>(null);
+  const [finishPhoto, setFinishPhoto] = useState<{ base64: string; uri: string } | null>(null);
+  const [finishComment, setFinishComment] = useState("");
+  const [finishing, setFinishing] = useState(false);
+  const [starting, setStarting] = useState<string | null>(null);
+
+  const handleStart = async (taskId: string) => {
+    setStarting(taskId);
+    try {
+      await tasksApi.startTask(taskId);
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      qc.invalidateQueries({ queryKey: ["tasks", "patio", id] });
+      qc.invalidateQueries({ queryKey: ["patio", id] });
+    } catch (err: any) {
+      Alert.alert("Error", err.message ?? "No se pudo iniciar");
+    } finally {
+      setStarting(null);
+    }
+  };
+
+  const handleToggleEstado = async (task: any) => {
+    const next = task.estadoEjecucion === "proceso" ? "detenido" : "proceso";
+    try {
+      await tasksApi.setEstado(task.id, next);
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      qc.invalidateQueries({ queryKey: ["tasks", "patio", id] });
+    } catch (err: any) {
+      Alert.alert("Error", err.message ?? "No se pudo actualizar estado");
+    }
+  };
+
+  const handlePickFinishPhoto = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert("Permiso requerido", "Se necesita acceso a fotos");
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.7,
+      base64: true,
+    });
+    if (!result.canceled && result.assets[0].base64) {
+      setFinishPhoto({ base64: result.assets[0].base64, uri: result.assets[0].uri });
+    }
+  };
+
+  const handleCameraFinishPhoto = async () => {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert("Permiso requerido", "Se necesita acceso a cámara");
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.7, base64: true });
+    if (!result.canceled && result.assets[0].base64) {
+      setFinishPhoto({ base64: result.assets[0].base64, uri: result.assets[0].uri });
+    }
+  };
+
+  const handleConfirmFinish = async () => {
+    if (!finishModal) return;
+    if (!finishPhoto) {
+      Alert.alert("Foto requerida", "Debes adjuntar una foto como evidencia antes de finalizar");
+      return;
+    }
+    setFinishing(true);
+    try {
+      await evidenceApi.upload({
+        imageBase64: finishPhoto.base64,
+        taskId: finishModal.taskId,
+        patioId: id,
+        comentario: finishComment || undefined,
+      });
+      await tasksApi.update(finishModal.taskId, {
+        fechaFinReal: new Date().toISOString(),
+        status: "completada",
+        comentarioEjecucion: finishComment || null,
+      });
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      qc.invalidateQueries({ queryKey: ["tasks", "patio", id] });
+      qc.invalidateQueries({ queryKey: ["patio", id] });
+      qc.invalidateQueries({ queryKey: ["patios"] });
+      setFinishModal(null);
+      setFinishPhoto(null);
+      setFinishComment("");
+    } catch (err: any) {
+      Alert.alert("Error", err.message ?? "No se pudo finalizar");
+    } finally {
+      setFinishing(false);
+    }
+  };
+
+  if (patioQ.isLoading) {
+    return (
+      <View style={[estilos.center, { backgroundColor: C.background }]}>
+        <ActivityIndicator color={C.accent} size="large" />
+      </View>
+    );
+  }
+
+  const isEnRevision = patio?.status === "en_revision" || patio?.status === "entregado" || patio?.status === "cerrado";
+
+  const fmtDate = (iso: string | null | undefined) => {
+    if (!iso) return null;
+    return new Date(iso).toLocaleDateString("es-CL", { day: "2-digit", month: "short", year: "numeric" });
+  };
+  const fmtTime = (iso: string | null | undefined) => {
+    if (!iso) return null;
+    return new Date(iso).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" });
+  };
+
+  return (
+    <View style={[estilos.root, { backgroundColor: C.background }]}>
+      {/* Header */}
+      <View style={[estilos.header, { paddingTop: isWeb ? 16 : insets.top + 12, backgroundColor: C.primary }]}>
+        <View style={estilos.headerRow}>
+          <TouchableOpacity onPress={() => router.back()} style={estilos.backBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+          <View style={estilos.headerMid}>
+            <Text style={estilos.headerCode}>{patio?.codigo}</Text>
+            <Text style={estilos.headerName} numberOfLines={1}>{patio?.nombre}</Text>
+          </View>
+          <StatusChip type="patio" value={patio?.status ?? "planificado"} size="sm" />
+        </View>
+        {/* Progress */}
+        <View style={estilos.progressSection}>
+          <View style={estilos.progressRow}>
+            <Text style={estilos.progressLabel}>{done} / {total} actividades</Text>
+            <Text style={[estilos.progressPct, { color: progress >= 1 ? "#4ADE80" : C.accent }]}>
+              {Math.round(progress * 100)}%
+            </Text>
+          </View>
+          <View style={estilos.progressBar}>
+            <View style={[estilos.progressFill, {
+              width: `${Math.round(progress * 100)}%` as any,
+              backgroundColor: progress >= 1 ? "#4ADE80" : C.accent,
+            }]} />
+          </View>
+        </View>
+      </View>
+
+      {/* En Revisión Banner */}
+      {isEnRevision && (
+        <View style={[estilos.banner, { backgroundColor: "#00778B" + "20", borderColor: "#00778B" }]}>
+          <Ionicons name="checkmark-circle" size={18} color="#00778B" />
+          <Text style={[estilos.bannerText, { color: "#00778B" }]}>
+            {patio?.status === "en_revision"
+              ? "Patio enviado para aprobación del administrador"
+              : patio?.status === "entregado" || patio?.status === "cerrado"
+                ? "¡Patio finalizado y aprobado!"
+                : "En revisión"}
+          </Text>
+        </View>
+      )}
+
+      {/* Tasks List */}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: isWeb ? 24 : insets.bottom + 80 }}
+        showsVerticalScrollIndicator={false}
+      >
+        {tasksQ.isLoading && (
+          <View style={estilos.center}>
+            <ActivityIndicator color={C.accent} />
+          </View>
+        )}
+        {tasks.map((task, idx) => {
+          const isPending = task.status === "pendiente";
+          const isInProgress = task.status === "en_progreso";
+          const isCompleted = task.status === "completada" || task.status === "aprobada";
+          const isDetenido = task.estadoEjecucion === "detenido";
+
+          return (
+            <View key={task.id} style={[estilos.taskCard, { borderColor: isCompleted ? "#4ADE80" + "60" : C.border }]}>
+              {/* Card Header */}
+              <View style={estilos.taskCardHeader}>
+                <View style={[estilos.taskOrden, {
+                  backgroundColor: isCompleted ? "#4ADE80" + "20" : isInProgress ? C.accent + "20" : C.backgroundSecondary,
+                }]}>
+                  {isCompleted
+                    ? <Ionicons name="checkmark" size={14} color="#16A34A" />
+                    : <Text style={[estilos.taskOrdenText, { color: isInProgress ? C.accent : C.textMuted }]}>{task.orden}</Text>
+                  }
+                </View>
+                <View style={estilos.taskInfo}>
+                  <Text style={[estilos.taskNombre, { color: C.text }]}>{task.nombre}</Text>
+                  {task.descripcion ? (
+                    <Text style={[estilos.taskDesc, { color: C.textMuted }]} numberOfLines={2}>{task.descripcion}</Text>
+                  ) : null}
+                </View>
+                {isInProgress && (
+                  <View style={[estilos.estadoBadge, { backgroundColor: isDetenido ? C.error + "20" : C.success + "20" }]}>
+                    <View style={[estilos.estadoDot, { backgroundColor: isDetenido ? C.error : C.success }]} />
+                    <Text style={[estilos.estadoText, { color: isDetenido ? C.error : C.success }]}>
+                      {isDetenido ? "Detenido" : "En Proceso"}
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {/* Timestamps */}
+              {task.fechaInicioReal && (
+                <View style={estilos.timestamps}>
+                  <Text style={[estilos.tsText, { color: C.textMuted }]}>
+                    Inicio: {fmtDate(task.fechaInicioReal)} {fmtTime(task.fechaInicioReal)}
+                  </Text>
+                  {task.fechaFinReal && (
+                    <Text style={[estilos.tsText, { color: C.textMuted }]}>
+                      Fin: {fmtDate(task.fechaFinReal)} {fmtTime(task.fechaFinReal)}
+                    </Text>
+                  )}
+                </View>
+              )}
+              {task.comentarioEjecucion ? (
+                <Text style={[estilos.tsText, { color: C.textMuted, paddingHorizontal: 12, paddingBottom: 4 }]}>
+                  Comentario: {task.comentarioEjecucion}
+                </Text>
+              ) : null}
+
+              {/* Actions */}
+              {!isEnRevision && (
+                <View style={[estilos.taskActions, { borderTopColor: C.border }]}>
+                  {isPending && (
+                    <TouchableOpacity
+                      onPress={() => handleStart(task.id)}
+                      disabled={starting === task.id}
+                      style={[estilos.actionBtn, { backgroundColor: C.accent, flex: 1 }]}
+                      activeOpacity={0.8}
+                    >
+                      {starting === task.id
+                        ? <ActivityIndicator size="small" color="#FFF" />
+                        : <>
+                            <Ionicons name="play" size={15} color="#FFF" />
+                            <Text style={[estilos.actionBtnText, { color: "#FFF" }]}>Iniciar Actividad</Text>
+                          </>
+                      }
+                    </TouchableOpacity>
+                  )}
+                  {isInProgress && (
+                    <>
+                      <TouchableOpacity
+                        onPress={() => handleToggleEstado(task)}
+                        style={[
+                          estilos.actionBtn,
+                          { flex: 1, backgroundColor: isDetenido ? C.success + "20" : C.error + "20" },
+                        ]}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons
+                          name={isDetenido ? "play-circle-outline" : "pause-circle-outline"}
+                          size={15}
+                          color={isDetenido ? C.success : C.error}
+                        />
+                        <Text style={[estilos.actionBtnText, { color: isDetenido ? C.success : C.error }]}>
+                          {isDetenido ? "Reanudar" : "Detener"}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => { setFinishModal({ taskId: task.id, taskNombre: task.nombre }); setFinishPhoto(null); setFinishComment(""); }}
+                        style={[estilos.actionBtn, { flex: 1, backgroundColor: "#00778B" + "20" }]}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="flag" size={15} color="#00778B" />
+                        <Text style={[estilos.actionBtnText, { color: "#00778B" }]}>Finalizar</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
+                  {isCompleted && (
+                    <View style={[estilos.actionBtn, { flex: 1, backgroundColor: "#4ADE80" + "20", justifyContent: "center" }]}>
+                      <Ionicons name="checkmark-circle" size={15} color="#16A34A" />
+                      <Text style={[estilos.actionBtnText, { color: "#16A34A" }]}>Completada</Text>
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+          );
+        })}
+
+        {tasks.length === 0 && !tasksQ.isLoading && (
+          <View style={estilos.empty}>
+            <Ionicons name="list-outline" size={40} color={C.textMuted} />
+            <Text style={[estilos.emptyText, { color: C.textMuted }]}>Sin actividades asignadas</Text>
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Finish Task Modal */}
+      <Modal
+        visible={!!finishModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => !finishing && setFinishModal(null)}
+      >
+        <View style={estilos.modalOverlay}>
+          <View style={[estilos.modalBox, { backgroundColor: C.background }]}>
+            <View style={estilos.modalHeader}>
+              <Text style={[estilos.modalTitle, { color: C.text }]}>Finalizar Actividad</Text>
+              <TouchableOpacity onPress={() => !finishing && setFinishModal(null)}>
+                <Ionicons name="close" size={22} color={C.textMuted} />
+              </TouchableOpacity>
+            </View>
+            <Text style={[estilos.modalSub, { color: C.textMuted }]} numberOfLines={2}>
+              {finishModal?.taskNombre}
+            </Text>
+
+            {/* Photo */}
+            <Text style={[estilos.fieldLabel, { color: C.text }]}>Evidencia fotográfica *</Text>
+            {finishPhoto ? (
+              <View style={estilos.photoPreviewWrap}>
+                <Image source={{ uri: finishPhoto.uri }} style={estilos.photoPreview} />
+                <TouchableOpacity style={estilos.removePhoto} onPress={() => setFinishPhoto(null)}>
+                  <Ionicons name="close-circle" size={22} color={C.error} />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={estilos.photoRow}>
+                <TouchableOpacity style={[estilos.photoPicker, { borderColor: C.border }]} onPress={handleCameraFinishPhoto} activeOpacity={0.8}>
+                  <Ionicons name="camera-outline" size={22} color={C.textMuted} />
+                  <Text style={[estilos.photoPickerText, { color: C.textMuted }]}>Cámara</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[estilos.photoPicker, { borderColor: C.border }]} onPress={handlePickFinishPhoto} activeOpacity={0.8}>
+                  <Ionicons name="image-outline" size={22} color={C.textMuted} />
+                  <Text style={[estilos.photoPickerText, { color: C.textMuted }]}>Galería</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Comment */}
+            <Text style={[estilos.fieldLabel, { color: C.text }]}>Comentario (opcional)</Text>
+            <TextInput
+              style={[estilos.commentInput, { borderColor: C.border, color: C.text, backgroundColor: C.backgroundSecondary }]}
+              placeholder="Observaciones o novedades..."
+              placeholderTextColor={C.textMuted}
+              value={finishComment}
+              onChangeText={setFinishComment}
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+            />
+
+            {/* Confirm */}
+            <TouchableOpacity
+              onPress={handleConfirmFinish}
+              disabled={finishing || !finishPhoto}
+              style={[estilos.confirmBtn, { backgroundColor: finishing || !finishPhoto ? C.border : "#00778B" }]}
+              activeOpacity={0.8}
+            >
+              {finishing
+                ? <ActivityIndicator color="#FFF" size="small" />
+                : <>
+                    <Ionicons name="flag" size={16} color="#FFF" />
+                    <Text style={estilos.confirmBtnText}>Confirmar Finalización</Text>
+                  </>
+              }
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const estilos = StyleSheet.create({
+  root: { flex: 1 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40 },
+  header: { paddingHorizontal: 16, paddingBottom: 16 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14 },
+  backBtn: { padding: 4 },
+  headerMid: { flex: 1 },
+  headerCode: { color: "rgba(255,255,255,0.6)", fontSize: 12, fontFamily: "Inter_500Medium" },
+  headerName: { color: "#FFFFFF", fontSize: 17, fontFamily: "Inter_700Bold" },
+  progressSection: { gap: 6 },
+  progressRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  progressLabel: { color: "rgba(255,255,255,0.7)", fontSize: 12, fontFamily: "Inter_400Regular" },
+  progressPct: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  progressBar: { height: 6, backgroundColor: "rgba(255,255,255,0.15)", borderRadius: 3, overflow: "hidden" },
+  progressFill: { height: "100%", borderRadius: 3 },
+  banner: { flexDirection: "row", alignItems: "center", gap: 8, margin: 12, padding: 12, borderRadius: 10, borderWidth: 1 },
+  bannerText: { fontSize: 13, fontFamily: "Inter_500Medium", flex: 1 },
+  taskCard: {
+    backgroundColor: "#FFFFFF", borderRadius: 12, marginBottom: 12,
+    borderWidth: 1, overflow: "hidden",
+    shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1,
+  },
+  taskCardHeader: { flexDirection: "row", gap: 10, padding: 12, alignItems: "flex-start" },
+  taskOrden: { width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  taskOrdenText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  taskInfo: { flex: 1 },
+  taskNombre: { fontSize: 14, fontFamily: "Inter_600SemiBold", lineHeight: 20 },
+  taskDesc: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2, lineHeight: 16 },
+  estadoBadge: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, flexShrink: 0 },
+  estadoDot: { width: 6, height: 6, borderRadius: 3 },
+  estadoText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  timestamps: { paddingHorizontal: 12, paddingBottom: 6, gap: 2 },
+  tsText: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  taskActions: { flexDirection: "row", borderTopWidth: 1, gap: 1 },
+  actionBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 10, paddingHorizontal: 12 },
+  actionBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  empty: { alignItems: "center", gap: 10, paddingTop: 60 },
+  emptyText: { fontSize: 14, fontFamily: "Inter_400Regular" },
+  // Modal
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
+  modalBox: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 32, gap: 14 },
+  modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  modalTitle: { fontSize: 17, fontFamily: "Inter_700Bold" },
+  modalSub: { fontSize: 13, fontFamily: "Inter_400Regular", marginTop: -8 },
+  fieldLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  photoRow: { flexDirection: "row", gap: 12 },
+  photoPicker: { flex: 1, height: 80, borderWidth: 1.5, borderStyle: "dashed", borderRadius: 10, alignItems: "center", justifyContent: "center", gap: 6 },
+  photoPickerText: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  photoPreviewWrap: { position: "relative", alignSelf: "center" },
+  photoPreview: { width: 200, height: 140, borderRadius: 10 },
+  removePhoto: { position: "absolute", top: -8, right: -8 },
+  commentInput: { borderWidth: 1, borderRadius: 10, padding: 12, fontSize: 13, fontFamily: "Inter_400Regular", minHeight: 72 },
+  confirmBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, padding: 14, borderRadius: 12 },
+  confirmBtnText: { color: "#FFF", fontSize: 15, fontFamily: "Inter_600SemiBold" },
+});
+
+// ─── Admin Patio View ─────────────────────────────────────────────────────────
+
+type Tab = "overview" | "checklist" | "tasks" | "planificacion" | "evidence" | "activity";
+
+function AdminPatioDetailScreen({ id }: { id: string }) {
+  const C = Colors.light;
+  const insets = useSafeAreaInsets();
+  const isWeb = Platform.OS === "web";
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const qc = useQueryClient();
@@ -858,3 +1300,13 @@ const styles = StyleSheet.create({
   modalBtn: { flex: 1, paddingVertical: 14, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   modalBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
 });
+
+// ─── Route Wrapper ────────────────────────────────────────────────────────────
+
+export default function PatioDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  if (!user) return null;
+  if (user.role !== "admin") return <EjecucionPatioView id={id} />;
+  return <AdminPatioDetailScreen id={id} />;
+}
