@@ -46,13 +46,13 @@ export default function HomeScreen() {
   const adminQ = useQuery({
     queryKey: ["dashboard", "admin"],
     queryFn: patiosApi.adminDashboard,
-    enabled: isAdmin,
+    enabled: !!user && isAdmin,
   });
 
   const userQ = useQuery({
     queryKey: ["dashboard", "user", user?.id],
     queryFn: patiosApi.userDashboard,
-    enabled: !isAdmin,
+    enabled: !!user && !isAdmin,
   });
 
   const q = isAdmin ? adminQ : userQ;
