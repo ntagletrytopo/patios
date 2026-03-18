@@ -34,6 +34,8 @@ export default function NewTaskScreen() {
   const [prioridad, setPrioridad] = useState<TaskPriority>("media");
   const [responsableId, setResponsableId] = useState("");
   const [fechaCompromiso, setFechaCompromiso] = useState("");
+  const [orden, setOrden] = useState("");
+  const [duracionDias, setDuracionDias] = useState("1");
   const [saving, setSaving] = useState(false);
 
   const patiosQ = useQuery({ queryKey: ["patios"], queryFn: () => patiosApi.list() });
@@ -42,6 +44,11 @@ export default function NewTaskScreen() {
   const handleCreate = async () => {
     if (!nombre.trim() || !patioId) {
       Alert.alert("Campos requeridos", "Nombre y patio son obligatorios");
+      return;
+    }
+    const durNum = parseInt(duracionDias, 10);
+    if (isNaN(durNum) || durNum < 1) {
+      Alert.alert("Duración inválida", "La duración debe ser al menos 1 día");
       return;
     }
     setSaving(true);
@@ -53,6 +60,8 @@ export default function NewTaskScreen() {
         descripcion: descripcion.trim() || undefined,
         responsableId: responsableId || undefined,
         fechaCompromiso: fechaCompromiso.trim() || undefined,
+        orden: orden.trim() ? parseInt(orden.trim(), 10) : undefined,
+        duracionDias: durNum,
       });
       qc.invalidateQueries({ queryKey: ["tasks"] });
       qc.invalidateQueries({ queryKey: ["patio", patioId] });
@@ -119,6 +128,39 @@ export default function NewTaskScreen() {
           </ScrollView>
         </View>
 
+        {/* Gantt fields */}
+        <View style={[styles.ganttRow]}>
+          <View style={[styles.field, { flex: 1 }]}>
+            <Text style={[styles.label, { color: C.textSecondary }]}>Orden en secuencia</Text>
+            <View style={[styles.inputRow, { borderColor: C.border }]}>
+              <Ionicons name="swap-vertical-outline" size={16} color={C.textMuted} />
+              <TextInput
+                style={[styles.inputInner, { color: C.text }]}
+                value={orden}
+                onChangeText={setOrden}
+                placeholder="Auto"
+                placeholderTextColor={C.textMuted}
+                keyboardType="number-pad"
+              />
+            </View>
+          </View>
+          <View style={[styles.field, { flex: 1 }]}>
+            <Text style={[styles.label, { color: C.textSecondary }]}>Duración (días) *</Text>
+            <View style={[styles.inputRow, { borderColor: C.border }]}>
+              <Ionicons name="time-outline" size={16} color={C.textMuted} />
+              <TextInput
+                style={[styles.inputInner, { color: C.text }]}
+                value={duracionDias}
+                onChangeText={setDuracionDias}
+                placeholder="1"
+                placeholderTextColor={C.textMuted}
+                keyboardType="number-pad"
+              />
+              <Text style={[styles.unit, { color: C.textMuted }]}>días</Text>
+            </View>
+          </View>
+        </View>
+
         <View style={styles.field}>
           <Text style={[styles.label, { color: C.textSecondary }]}>Prioridad</Text>
           <View style={styles.priorityRow}>
@@ -176,6 +218,10 @@ const styles = StyleSheet.create({
   field: { gap: 6 },
   label: { fontSize: 13, fontFamily: "Inter_500Medium" },
   input: { borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, fontFamily: "Inter_400Regular", backgroundColor: "#FFFFFF" },
+  inputRow: { flexDirection: "row", alignItems: "center", borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: "#FFFFFF", gap: 8 },
+  inputInner: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular" },
+  unit: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  ganttRow: { flexDirection: "row", gap: 12 },
   userChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: "#F1F3F5", marginRight: 8 },
   userChipText: { fontSize: 13, fontFamily: "Inter_500Medium" },
   priorityRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },

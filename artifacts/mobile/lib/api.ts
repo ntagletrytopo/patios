@@ -117,6 +117,8 @@ export interface Task {
   status: TaskStatus;
   prioridad: TaskPriority;
   observaciones?: string | null;
+  orden: number;
+  duracionDias: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -229,12 +231,16 @@ export const tasksApi = {
   get: (id: string) => api.get<Task>(`/tasks/${id}`),
   create: (data: {
     patioId: string; nombre: string; prioridad: TaskPriority;
-    descripcion?: string; responsableId?: string; fechaCompromiso?: string; observaciones?: string;
+    descripcion?: string; responsableId?: string; fechaCompromiso?: string;
+    observaciones?: string; orden?: number; duracionDias?: number;
   }) => api.post<Task>("/tasks", data),
   update: (id: string, data: Partial<{
     nombre: string; descripcion: string | null; responsableId: string | null;
-    fechaCompromiso: string | null; status: TaskStatus; prioridad: TaskPriority; observaciones: string;
+    fechaCompromiso: string | null; status: TaskStatus; prioridad: TaskPriority;
+    observaciones: string; orden: number; duracionDias: number;
   }>) => api.patch<Task>(`/tasks/${id}`, data),
+  reorder: (taskIds: string[]) =>
+    api.post<{ success: boolean }>("/tasks/reorder", { taskIds }),
   submitReview: (id: string, observaciones?: string) =>
     api.post<Task>(`/tasks/${id}/submit-review`, { observaciones }),
 };

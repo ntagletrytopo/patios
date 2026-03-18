@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, tasksTable, patiosTable, usersTable, approvalsTable } from "@workspace/db";
 import { eq, and, inArray } from "drizzle-orm";
-import { authMiddleware, generateId, type AuthRequest } from "../lib/auth.js";
+import { authMiddleware, requireAdmin, generateId, type AuthRequest } from "../lib/auth.js";
 import { logActivity } from "../lib/activity.js";
 
 const router = Router();
@@ -39,13 +39,21 @@ router.get("/", authMiddleware, async (req: AuthRequest, res) => {
 });
 
 router.post("/", authMiddleware, async (req: AuthRequest, res) => {
-  const { patioId, nombre, descripcion, responsableId, fechaCompromiso, prioridad, observaciones } = req.body;
+  const { patioId, nombre, descripcion, responsableId, fechaCompromiso, prioridad, observaciones, orden, duracionDias } = req.body;
   if (!patioId || !nombre || !prioridad) {
     res.status(400).json({ error: "bad_request", message: "Missing required fields" });
     return;
   }
   try {
     const id = generateId();
+
+    // Auto-assign orden if not provided: put at the end
+    let taskOrden = typeof orden === "number" ? orden : 0;
+    if (typeof orden !== "number") {
+      const existing = await db.select().from(tasksTable).where(eq(tasksTable.patioId, patioId));
+      taskOrden = existing.length > 0 ? Math.max(...existing.map(t => t.orden)) + 1 : 1;
+    }
+
     await db.insert(tasksTable).values({
       id, patioId, nombre,
       descripcion: descripcion ?? null,
@@ -53,6 +61,8 @@ router.post("/", authMiddleware, async (req: AuthRequest, res) => {
       fechaCompromiso: fechaCompromiso ? new Date(fechaCompromiso) : null,
       prioridad, status: "pendiente",
       observaciones: observaciones ?? null,
+      orden: taskOrden,
+      duracionDias: typeof duracionDias === "number" ? duracionDias : 1,
     });
 
     await logActivity({
@@ -85,6 +95,26 @@ router.post("/", authMiddleware, async (req: AuthRequest, res) => {
   }
 });
 
+// Reorder tasks within a patio
+router.post("/reorder", authMiddleware, requireAdmin, async (req: AuthRequest, res) => {
+  const { taskIds } = req.body as { taskIds: string[] };
+  if (!Array.isArray(taskIds) || taskIds.length === 0) {
+    res.status(400).json({ error: "bad_request", message: "taskIds must be a non-empty array" });
+    return;
+  }
+  try {
+    for (let i = 0; i < taskIds.length; i++) {
+      await db.update(tasksTable)
+        .set({ orden: i + 1, updatedAt: new Date() })
+        .where(eq(tasksTable.id, taskIds[i]));
+    }
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
 router.get("/:id", authMiddleware, async (req, res) => {
   try {
     const tasks = await db.select().from(tasksTable).where(eq(tasksTable.id, req.params.id)).limit(1);
@@ -107,7 +137,7 @@ router.get("/:id", authMiddleware, async (req, res) => {
 });
 
 router.patch("/:id", authMiddleware, async (req: AuthRequest, res) => {
-  const { nombre, descripcion, responsableId, fechaCompromiso, status, prioridad, observaciones } = req.body;
+  const { nombre, descripcion, responsableId, fechaCompromiso, status, prioridad, observaciones, orden, duracionDias } = req.body;
   try {
     const existing = await db.select().from(tasksTable).where(eq(tasksTable.id, req.params.id)).limit(1);
     if (!existing[0]) {
@@ -123,6 +153,8 @@ router.patch("/:id", authMiddleware, async (req: AuthRequest, res) => {
     if (status !== undefined) updates.status = status;
     if (prioridad !== undefined) updates.prioridad = prioridad;
     if (observaciones !== undefined) updates.observaciones = observaciones;
+    if (typeof orden === "number") updates.orden = orden;
+    if (typeof duracionDias === "number") updates.duracionDias = duracionDias;
 
     await db.update(tasksTable).set(updates).where(eq(tasksTable.id, req.params.id));
 

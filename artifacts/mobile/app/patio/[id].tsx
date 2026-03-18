@@ -113,7 +113,7 @@ function ChecklistRow({ item, patioId, canEdit }: { item: any; patioId: string; 
   );
 }
 
-type Tab = "overview" | "checklist" | "tasks" | "evidence" | "activity";
+type Tab = "overview" | "checklist" | "tasks" | "planificacion" | "evidence" | "activity";
 
 export default function PatioDetailScreen() {
   const C = Colors.light;
@@ -130,6 +130,7 @@ export default function PatioDetailScreen() {
   const [obsText, setObsText] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [uploadingEvidence, setUploadingEvidence] = useState(false);
+  const [reordering, setReordering] = useState(false);
 
   const patioQ = useQuery({ queryKey: ["patio", id], queryFn: () => patiosApi.get(id) });
   const checklistQ = useQuery({
@@ -140,7 +141,7 @@ export default function PatioDetailScreen() {
   const tasksQ = useQuery({
     queryKey: ["tasks", "patio", id],
     queryFn: () => tasksApi.list({ patioId: id }),
-    enabled: activeTab === "tasks",
+    enabled: activeTab === "tasks" || activeTab === "planificacion",
   });
   const evidenceQ = useQuery({
     queryKey: ["evidence", "patio", id],
@@ -231,10 +232,30 @@ export default function PatioDetailScreen() {
     }
   };
 
+  const handleMoveTask = async (taskId: string, direction: "up" | "down") => {
+    const tasks = [...(tasksQ.data ?? [])].sort((a, b) => a.orden - b.orden);
+    const idx = tasks.findIndex(t => t.id === taskId);
+    if (idx < 0) return;
+    const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= tasks.length) return;
+    const newOrder = [...tasks];
+    [newOrder[idx], newOrder[swapIdx]] = [newOrder[swapIdx], newOrder[idx]];
+    setReordering(true);
+    try {
+      await tasksApi.reorder(newOrder.map(t => t.id));
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      qc.invalidateQueries({ queryKey: ["tasks", "patio", id] });
+    } catch {
+    } finally {
+      setReordering(false);
+    }
+  };
+
   const TABS: { id: Tab; label: string; icon: string }[] = [
     { id: "overview", label: "Resumen", icon: "information-circle-outline" },
     { id: "checklist", label: "Checklist", icon: "checkbox-outline" },
     { id: "tasks", label: "Tareas", icon: "list-outline" },
+    { id: "planificacion", label: "Plan", icon: "bar-chart-outline" },
     { id: "evidence", label: "Evidencias", icon: "camera-outline" },
     { id: "activity", label: "Actividad", icon: "time-outline" },
   ];
@@ -442,6 +463,18 @@ export default function PatioDetailScreen() {
           </View>
         )}
 
+        {/* PLANIFICACIÓN (Gantt) */}
+        {activeTab === "planificacion" && (
+          <GanttView
+            tasks={tasksQ.data ?? []}
+            isLoading={tasksQ.isLoading || reordering}
+            isAdmin={isAdmin}
+            patioId={id}
+            onMove={handleMoveTask}
+            onAdd={() => router.push({ pathname: "/task/new", params: { patioId: id } })}
+          />
+        )}
+
         {/* EVIDENCE */}
         {activeTab === "evidence" && (
           <View style={styles.evidenceContainer}>
@@ -563,6 +596,172 @@ export default function PatioDetailScreen() {
     </View>
   );
 }
+
+function GanttView({
+  tasks,
+  isLoading,
+  isAdmin,
+  patioId,
+  onMove,
+  onAdd,
+}: {
+  tasks: any[];
+  isLoading: boolean;
+  isAdmin: boolean;
+  patioId: string;
+  onMove: (id: string, dir: "up" | "down") => void;
+  onAdd: () => void;
+}) {
+  const C = Colors.light;
+  const sorted = [...tasks].sort((a, b) => a.orden - b.orden);
+  const totalDias = sorted.reduce((s, t) => s + (t.duracionDias ?? 1), 0);
+  const maxDur = Math.max(...sorted.map(t => t.duracionDias ?? 1), 1);
+
+  const STATUS_COLORS: Record<string, string> = {
+    pendiente: C.info,
+    en_progreso: C.warning,
+    bloqueada: C.error,
+    completada: C.success,
+    en_revision: C.violet,
+    aprobada: C.success,
+    rechazada: C.error,
+  };
+
+  if (isLoading) {
+    return (
+      <View style={{ padding: 32, alignItems: "center" }}>
+        <ActivityIndicator color={C.accent} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ gap: 12 }}>
+      {/* Header */}
+      <View style={[ganttStyles.header, { backgroundColor: C.navy }]}>
+        <View style={ganttStyles.headerLeft}>
+          <Ionicons name="bar-chart-outline" size={18} color={C.accent} />
+          <Text style={ganttStyles.headerTitle}>Secuencia de Tareas</Text>
+        </View>
+        <View style={ganttStyles.headerRight}>
+          <Text style={ganttStyles.headerStat}>{sorted.length} tareas</Text>
+          <Text style={[ganttStyles.headerStat, { color: C.accent }]}>{totalDias} días total</Text>
+        </View>
+      </View>
+
+      {isAdmin && (
+        <TouchableOpacity
+          onPress={onAdd}
+          style={[ganttStyles.addBtn, { backgroundColor: C.accent }]}
+        >
+          <Ionicons name="add" size={18} color="#FFFFFF" />
+          <Text style={ganttStyles.addBtnText}>Agregar Tarea</Text>
+        </TouchableOpacity>
+      )}
+
+      {sorted.length === 0 ? (
+        <View style={{ alignItems: "center", padding: 40, gap: 10 }}>
+          <Ionicons name="bar-chart-outline" size={44} color={C.textMuted} />
+          <Text style={{ color: C.textMuted, fontSize: 14, fontFamily: "Inter_400Regular" }}>
+            No hay tareas en este patio
+          </Text>
+        </View>
+      ) : (
+        <View style={[ganttStyles.card, { borderColor: C.border }]}>
+          {sorted.map((task, idx) => {
+            const startDay = sorted.slice(0, idx).reduce((s, t) => s + (t.duracionDias ?? 1), 0) + 1;
+            const endDay = startDay + (task.duracionDias ?? 1) - 1;
+            const barFill = Math.max((task.duracionDias ?? 1) / maxDur, 0.06);
+            const barColor = STATUS_COLORS[task.status] ?? C.info;
+
+            return (
+              <View key={task.id}>
+                {idx > 0 && <View style={[ganttStyles.divider, { backgroundColor: C.border }]} />}
+                <View style={ganttStyles.row}>
+                  {/* Order badge */}
+                  <View style={[ganttStyles.badge, { backgroundColor: C.navy }]}>
+                    <Text style={ganttStyles.badgeText}>{idx + 1}</Text>
+                  </View>
+
+                  {/* Content */}
+                  <View style={ganttStyles.content}>
+                    <Pressable onPress={() => router.push({ pathname: "/task/[id]", params: { id: task.id } })}>
+                      <Text style={[ganttStyles.taskName, { color: C.text }]} numberOfLines={1}>
+                        {task.nombre}
+                      </Text>
+                    </Pressable>
+                    <Text style={[ganttStyles.dayRange, { color: C.textMuted }]}>
+                      Día {startDay} → {endDay}
+                    </Text>
+
+                    {/* Bar */}
+                    <View style={[ganttStyles.barTrack, { backgroundColor: C.backgroundSecondary }]}>
+                      <View
+                        style={[
+                          ganttStyles.barFill,
+                          { width: `${barFill * 100}%` as any, backgroundColor: barColor + "CC" },
+                        ]}
+                      />
+                      <View style={ganttStyles.barLabel}>
+                        <Text style={[ganttStyles.barDur, { color: barColor }]}>
+                          {task.duracionDias} {task.duracionDias === 1 ? "día" : "días"}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Reorder controls (admin only) */}
+                  {isAdmin && (
+                    <View style={ganttStyles.controls}>
+                      <TouchableOpacity
+                        onPress={() => onMove(task.id, "up")}
+                        disabled={idx === 0}
+                        style={[ganttStyles.arrowBtn, idx === 0 && { opacity: 0.25 }]}
+                      >
+                        <Ionicons name="chevron-up" size={18} color={C.textSecondary} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => onMove(task.id, "down")}
+                        disabled={idx === sorted.length - 1}
+                        style={[ganttStyles.arrowBtn, idx === sorted.length - 1 && { opacity: 0.25 }]}
+                      >
+                        <Ionicons name="chevron-down" size={18} color={C.textSecondary} />
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const ganttStyles = StyleSheet.create({
+  header: { borderRadius: 12, padding: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  headerLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
+  headerTitle: { color: "#FFFFFF", fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  headerRight: { gap: 2, alignItems: "flex-end" },
+  headerStat: { color: "rgba(255,255,255,0.7)", fontSize: 12, fontFamily: "Inter_400Regular" },
+  addBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, padding: 13, borderRadius: 12 },
+  addBtnText: { color: "#FFFFFF", fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  card: { borderRadius: 12, borderWidth: 1, overflow: "hidden", backgroundColor: "#FFFFFF" },
+  divider: { height: 1 },
+  row: { flexDirection: "row", alignItems: "center", padding: 12, gap: 10 },
+  badge: { width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  badgeText: { color: "#FFFFFF", fontSize: 12, fontFamily: "Inter_700Bold" },
+  content: { flex: 1, gap: 4 },
+  taskName: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  dayRange: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  barTrack: { height: 22, borderRadius: 5, overflow: "hidden", position: "relative", justifyContent: "center" },
+  barFill: { position: "absolute", left: 0, top: 0, bottom: 0, borderRadius: 5 },
+  barLabel: { paddingHorizontal: 6 },
+  barDur: { fontSize: 11, fontFamily: "Inter_700Bold" },
+  controls: { gap: 2, flexShrink: 0 },
+  arrowBtn: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: 6 },
+});
 
 function InfoRow({ icon, label, value }: { icon: string; label: string; value: string }) {
   const C = Colors.light;

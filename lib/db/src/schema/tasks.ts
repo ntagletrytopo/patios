@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, integer, pgEnum } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -29,6 +29,8 @@ export const tasksTable = pgTable("tasks", {
   status: taskStatusEnum("status").notNull().default("pendiente"),
   prioridad: taskPriorityEnum("prioridad").notNull().default("media"),
   observaciones: text("observaciones"),
+  orden: integer("orden").notNull().default(0),
+  duracionDias: integer("duracion_dias").notNull().default(1),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
