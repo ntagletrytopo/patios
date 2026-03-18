@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, integer, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, integer, boolean, pgEnum } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -33,6 +33,9 @@ export const tasksTable = pgTable("tasks", {
   duracionDias: integer("duracion_dias").notNull().default(1),
   fechaInicioReal: timestamp("fecha_inicio_real"),
   fechaFinReal: timestamp("fecha_fin_real"),
+  fechaInicioPlanificada: timestamp("fecha_inicio_planificada"),
+  fechaFinPlanificada: timestamp("fecha_fin_planificada"),
+  esExtra: boolean("es_extra").notNull().default(false),
   estadoEjecucion: text("estado_ejecucion"),
   comentarioEjecucion: text("comentario_ejecucion"),
   createdAt: timestamp("created_at").notNull().defaultNow(),

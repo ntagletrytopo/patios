@@ -121,6 +121,9 @@ export interface Task {
   duracionDias: number;
   fechaInicioReal?: string | null;
   fechaFinReal?: string | null;
+  fechaInicioPlanificada?: string | null;
+  fechaFinPlanificada?: string | null;
+  esExtra?: boolean;
   estadoEjecucion?: string | null;
   comentarioEjecucion?: string | null;
   createdAt: string;
@@ -253,6 +256,14 @@ export const tasksApi = {
   }>) => api.patch<Task>(`/tasks/${id}`, data),
   reorder: (taskIds: string[]) =>
     api.post<{ success: boolean }>("/tasks/reorder", { taskIds }),
+  addExtraTask: (data: {
+    patioId: string;
+    nombre: string;
+    descripcion?: string;
+    fechaInicioReal: string;
+    fechaFinReal: string;
+    insertAfterOrden: number;
+  }) => api.post<Task>("/tasks/extra", data),
   submitReview: (id: string, observaciones?: string) =>
     api.post<Task>(`/tasks/${id}/submit-review`, { observaciones }),
   startTask: (id: string) =>

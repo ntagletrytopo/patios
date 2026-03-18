@@ -1,10 +1,43 @@
 import { Router } from "express";
 import { db, tasksTable, patiosTable, usersTable, approvalsTable, catalogoActividadesTable } from "@workspace/db";
-import { eq, and, inArray, asc } from "drizzle-orm";
+import { eq, and, inArray, asc, gt } from "drizzle-orm";
 import { authMiddleware, requireAdmin, generateId, type AuthRequest } from "../lib/auth.js";
 import { logActivity } from "../lib/activity.js";
 
 const router = Router();
+
+/**
+ * After a task's real start or end time is set, cascade-recalculate the
+ * planned start/end for all subsequent pending tasks.
+ *
+ * @param patioId The patio to recalculate for.
+ * @param fromOrden The orden of the task just updated (recalculate tasks with orden > fromOrden).
+ * @param pivotTime The time from which to start projecting (usually the updated task's planned end).
+ */
+async function cascadePlannedTimes(patioId: string, fromOrden: number, pivotTime: Date) {
+  const tasks = await db.select().from(tasksTable)
+    .where(eq(tasksTable.patioId, patioId))
+    .orderBy(asc(tasksTable.orden));
+
+  let cursor = pivotTime;
+  for (const t of tasks) {
+    if (t.orden <= fromOrden) continue;
+    if (t.status === "completada" || t.status === "aprobada") {
+      // Completed: use actual end as pivot if available, else skip
+      if (t.fechaFinReal) cursor = t.fechaFinReal;
+      continue;
+    }
+    const durH = t.duracionDias ?? 1;
+    const plannedStart = new Date(cursor);
+    const plannedEnd = new Date(cursor.getTime() + durH * 3600000);
+    await db.update(tasksTable).set({
+      fechaInicioPlanificada: plannedStart,
+      fechaFinPlanificada: plannedEnd,
+      updatedAt: new Date(),
+    }).where(eq(tasksTable.id, t.id));
+    cursor = plannedEnd;
+  }
+}
 
 router.get("/", authMiddleware, async (req: AuthRequest, res) => {
   try {
@@ -161,7 +194,30 @@ router.patch("/:id", authMiddleware, async (req: AuthRequest, res) => {
     if (estadoEjecucion !== undefined) updates.estadoEjecucion = estadoEjecucion;
     if (comentarioEjecucion !== undefined) updates.comentarioEjecucion = comentarioEjecucion;
 
+    // When starting: set planned end = start + duration; cascade rest
+    if (fechaInicioReal && !prev.fechaInicioReal) {
+      const startTime = new Date(fechaInicioReal);
+      const durH = (typeof duracionDias === "number" ? duracionDias : prev.duracionDias) ?? 1;
+      updates.fechaInicioPlanificada = startTime;
+      updates.fechaFinPlanificada = new Date(startTime.getTime() + durH * 3600000);
+    }
+
     await db.update(tasksTable).set(updates).where(eq(tasksTable.id, req.params.id));
+
+    // Cascade planned times to subsequent tasks after start or finish
+    const isStarting = fechaInicioReal && !prev.fechaInicioReal;
+    const isFinishing = fechaFinReal && !prev.fechaFinReal;
+    if (isStarting || isFinishing) {
+      const updatedTask = await db.select().from(tasksTable).where(eq(tasksTable.id, req.params.id)).limit(1);
+      if (updatedTask[0]) {
+        const pivot = isFinishing
+          ? (updatedTask[0].fechaFinReal ?? updatedTask[0].fechaFinPlanificada)
+          : updatedTask[0].fechaFinPlanificada;
+        if (pivot) {
+          await cascadePlannedTimes(prev.patioId, prev.orden, pivot);
+        }
+      }
+    }
 
     if (status && status !== prev.status) {
       await logActivity({
@@ -215,6 +271,73 @@ router.patch("/:id", authMiddleware, async (req: AuthRequest, res) => {
     }
 
     res.json({ ...tasks[0], patioNombre: patios[0]?.nombre ?? null, patioCodigo: patios[0]?.codigo ?? null, responsableNombre });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+// POST /tasks/extra — create an unplanned activity with explicit start/end and reorder/cascade
+router.post("/extra", authMiddleware, async (req: AuthRequest, res) => {
+  const { patioId, nombre, fechaInicioReal, fechaFinReal, insertAfterOrden } = req.body;
+  if (!patioId || !nombre || !fechaInicioReal || !fechaFinReal) {
+    res.status(400).json({ error: "bad_request", message: "patioId, nombre, fechaInicioReal, fechaFinReal son requeridos" });
+    return;
+  }
+  try {
+    const start = new Date(fechaInicioReal);
+    const end = new Date(fechaFinReal);
+    const durH = Math.max(1, Math.round((end.getTime() - start.getTime()) / 3600000));
+
+    // Determine insertion position
+    const allTasks = await db.select().from(tasksTable)
+      .where(eq(tasksTable.patioId, patioId))
+      .orderBy(asc(tasksTable.orden));
+
+    const insertAfter = typeof insertAfterOrden === "number" ? insertAfterOrden : Math.max(...allTasks.map(t => t.orden), 0);
+    const newOrden = insertAfter + 1;
+
+    // Shift all tasks with orden >= newOrden up by 1
+    for (const t of allTasks) {
+      if (t.orden >= newOrden) {
+        await db.update(tasksTable).set({ orden: t.orden + 1, updatedAt: new Date() }).where(eq(tasksTable.id, t.id));
+      }
+    }
+
+    const id = generateId();
+    await db.insert(tasksTable).values({
+      id,
+      patioId,
+      nombre,
+      descripcion: req.body.descripcion ?? null,
+      prioridad: "media",
+      status: "completada",
+      orden: newOrden,
+      duracionDias: durH,
+      fechaInicioReal: start,
+      fechaFinReal: end,
+      fechaInicioPlanificada: start,
+      fechaFinPlanificada: end,
+      esExtra: true,
+      estadoEjecucion: null,
+      comentarioEjecucion: null,
+      responsableId: null,
+    });
+
+    // Cascade planned times for tasks after this one
+    await cascadePlannedTimes(patioId, newOrden, end);
+
+    await logActivity({
+      userId: req.userId,
+      patioId,
+      taskId: id,
+      accion: "TASK_CREATED",
+      descripcion: `Actividad extra "${nombre}" registrada`,
+      estadoNuevo: "completada",
+    });
+
+    const tasks = await db.select().from(tasksTable).where(eq(tasksTable.id, id)).limit(1);
+    res.json(tasks[0]);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "server_error" });
