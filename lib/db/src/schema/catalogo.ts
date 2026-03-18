@@ -7,6 +7,7 @@ export const catalogoActividadesTable = pgTable("catalogo_actividades", {
   orden: integer("orden").notNull().default(0),
   nombre: text("nombre").notNull(),
   descripcion: text("descripcion"),
+  duracionHoras: integer("duracion_horas").notNull().default(1),
   activo: boolean("activo").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

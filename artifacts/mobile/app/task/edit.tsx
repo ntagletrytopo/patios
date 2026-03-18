@@ -39,6 +39,7 @@ export default function EditTaskScreen() {
   const [responsableId, setResponsableId] = useState("");
   const [fechaCompromiso, setFechaCompromiso] = useState("");
   const [observaciones, setObservaciones] = useState("");
+  const [duracionHoras, setDuracionHoras] = useState("1");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -51,6 +52,7 @@ export default function EditTaskScreen() {
     setResponsableId(t.responsableId ?? "");
     setFechaCompromiso(t.fechaCompromiso ? t.fechaCompromiso.split("T")[0] : "");
     setObservaciones(t.observaciones ?? "");
+    setDuracionHoras(String(t.duracionDias ?? 1));
   }, [taskQ.data]);
 
   const handleSave = async () => {
@@ -64,6 +66,7 @@ export default function EditTaskScreen() {
         responsableId: responsableId || null,
         fechaCompromiso: fechaCompromiso || null,
         observaciones: observaciones.trim(),
+        duracionDias: parseInt(duracionHoras) || 1,
       });
       qc.invalidateQueries({ queryKey: ["task", id] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
@@ -163,6 +166,19 @@ export default function EditTaskScreen() {
             placeholder="YYYY-MM-DD"
             placeholderTextColor={C.textMuted}
             keyboardType="numbers-and-punctuation"
+          />
+        </View>
+
+        <View style={styles.field}>
+          <Text style={[styles.label, { color: C.textSecondary }]}>Duración (horas)</Text>
+          <TextInput
+            style={[styles.input, { borderColor: C.border, color: C.text }]}
+            value={duracionHoras}
+            onChangeText={setDuracionHoras}
+            placeholder="1"
+            placeholderTextColor={Colors.light.textMuted}
+            keyboardType="numeric"
+            maxLength={4}
           />
         </View>
 

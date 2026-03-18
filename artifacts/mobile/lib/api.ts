@@ -213,7 +213,7 @@ export const patiosApi = {
     nombre: string;
     fechaPlanificada?: string;
     observaciones?: string;
-    actividades: { catalogoId: string; nombre: string; descripcion?: string | null; duracionDias: number; orden: number }[];
+    actividades: { catalogoId: string; nombre: string; descripcion?: string | null; duracionHoras: number; orden: number }[];
   }) => api.post<Patio>("/patios", data),
   delete: (id: string) => api.delete<{ ok: boolean }>(`/patios/${id}`),
   update: (id: string, data: Partial<{
@@ -323,6 +323,7 @@ export interface CatalogoActividad {
   orden: number;
   nombre: string;
   descripcion: string | null;
+  duracionHoras: number;
   activo: boolean;
   createdAt: string;
   updatedAt: string;
@@ -337,8 +338,10 @@ async function rawRequest(path: string, options: RequestInit = {}): Promise<Resp
 
 export const catalogoApi = {
   list: () => api.get<CatalogoActividad[]>("/catalogo"),
-  create: (data: { nombre: string; descripcion?: string }) =>
+  create: (data: { nombre: string; descripcion?: string; duracionHoras?: number }) =>
     api.post<CatalogoActividad>("/catalogo", data),
+  update: (id: string, data: { nombre?: string; descripcion?: string; duracionHoras?: number }) =>
+    api.patch<CatalogoActividad>(`/catalogo/${id}`, data),
   delete: (id: string) => api.delete<{ ok: boolean }>(`/catalogo/${id}`),
   exportUrl: () => `${BASE_URL}/catalogo/export`,
   downloadExcel: () => rawRequest("/catalogo/export"),

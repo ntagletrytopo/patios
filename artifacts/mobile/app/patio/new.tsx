@@ -45,7 +45,7 @@ export default function NewPatioScreen() {
       const allIds = new Set(catalogo.map(a => a.id));
       setSelectedIds(allIds);
       const defaultDurations: Record<string, string> = {};
-      catalogo.forEach(a => { defaultDurations[a.id] = "1"; });
+      catalogo.forEach(a => { defaultDurations[a.id] = String(a.duracionHoras ?? 1); });
       setDurations(defaultDurations);
     }
   }, [catalogo]);
@@ -66,13 +66,13 @@ export default function NewPatioScreen() {
     } else {
       setSelectedIds(new Set(catalogo.map(a => a.id)));
       const d: Record<string, string> = { ...durations };
-      catalogo.forEach(a => { if (!d[a.id]) d[a.id] = "1"; });
+      catalogo.forEach(a => { if (!d[a.id]) d[a.id] = String(a.duracionHoras ?? 1); });
       setDurations(d);
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
-  const totalDias = catalogo
+  const totalHoras = catalogo
     .filter(a => selectedIds.has(a.id))
     .reduce((sum, a) => sum + (parseInt(durations[a.id] ?? "1") || 1), 0);
 
@@ -91,7 +91,7 @@ export default function NewPatioScreen() {
         catalogoId: a.id,
         nombre: a.nombre,
         descripcion: a.descripcion,
-        duracionDias: parseInt(durations[a.id] ?? "1") || 1,
+        duracionHoras: parseInt(durations[a.id] ?? "1") || 1,
         orden: a.orden,
       }));
 
@@ -181,8 +181,8 @@ export default function NewPatioScreen() {
           </View>
           <View style={[styles.summaryDivider]} />
           <View style={styles.summaryItem}>
-            <Text style={styles.summaryValue}>{totalDias}</Text>
-            <Text style={styles.summaryLabel}>Días Totales</Text>
+            <Text style={styles.summaryValue}>{totalHoras}</Text>
+            <Text style={styles.summaryLabel}>Horas Totales</Text>
           </View>
         </View>
 
@@ -264,7 +264,7 @@ export default function NewPatioScreen() {
                         editable={isSelected}
                         selectTextOnFocus
                       />
-                      <Text style={[styles.durationUnit, { color: C.textMuted }]}>días</Text>
+                      <Text style={[styles.durationUnit, { color: C.textMuted }]}>h</Text>
                     </View>
                   </View>
                 </View>

@@ -124,14 +124,15 @@ router.post("/", authMiddleware, requireAdmin, async (req: AuthRequest, res) => 
 
     // Create tasks from selected actividades with their durations
     for (let i = 0; i < actividades.length; i++) {
-      const act = actividades[i] as { catalogoId: string; nombre: string; descripcion?: string; duracionDias: number; orden: number };
+      const act = actividades[i] as { catalogoId: string; nombre: string; descripcion?: string; duracionHoras?: number; duracionDias?: number; orden: number };
+      const horas = act.duracionHoras ?? act.duracionDias ?? 1;
       await db.insert(tasksTable).values({
         id: generateId(),
         patioId: id,
         nombre: act.nombre,
         descripcion: act.descripcion ?? null,
         orden: act.orden ?? i + 1,
-        duracionDias: typeof act.duracionDias === "number" && act.duracionDias > 0 ? act.duracionDias : 1,
+        duracionDias: typeof horas === "number" && horas > 0 ? horas : 1,
         prioridad: "media",
         status: "pendiente",
       });

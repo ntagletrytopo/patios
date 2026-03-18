@@ -1113,7 +1113,7 @@ function GanttView({
 }) {
   const C = Colors.light;
   const sorted = [...tasks].sort((a, b) => a.orden - b.orden);
-  const totalDias = sorted.reduce((s, t) => s + (t.duracionDias ?? 1), 0);
+  const totalHoras = sorted.reduce((s, t) => s + (t.duracionDias ?? 1), 0);
   const maxDur = Math.max(...sorted.map(t => t.duracionDias ?? 1), 1);
 
   const STATUS_COLORS: Record<string, string> = {
@@ -1144,7 +1144,7 @@ function GanttView({
         </View>
         <View style={ganttStyles.headerRight}>
           <Text style={ganttStyles.headerStat}>{sorted.length} tareas</Text>
-          <Text style={[ganttStyles.headerStat, { color: C.accent }]}>{totalDias} días total</Text>
+          <Text style={[ganttStyles.headerStat, { color: C.accent }]}>{totalHoras} h total</Text>
         </View>
       </View>
 
@@ -1203,7 +1203,7 @@ function GanttView({
                       />
                       <View style={ganttStyles.barLabel}>
                         <Text style={[ganttStyles.barDur, { color: barColor }]}>
-                          {task.duracionDias} {task.duracionDias === 1 ? "día" : "días"}
+                          {task.duracionDias} {task.duracionDias === 1 ? "hora" : "horas"}
                         </Text>
                       </View>
                     </View>

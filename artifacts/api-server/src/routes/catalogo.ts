@@ -62,6 +62,7 @@ router.post("/seed", authMiddleware, requireAdmin, async (_req: AuthRequest, res
       orden: a.orden,
       nombre: a.nombre,
       descripcion: a.descripcion,
+      duracionHoras: 1,
       activo: true,
     }));
     await db.insert(catalogoActividadesTable).values(rows);
@@ -73,7 +74,7 @@ router.post("/seed", authMiddleware, requireAdmin, async (_req: AuthRequest, res
 });
 
 router.post("/", authMiddleware, requireAdmin, async (req: AuthRequest, res) => {
-  const { nombre, descripcion } = req.body;
+  const { nombre, descripcion, duracionHoras } = req.body;
   if (!nombre?.trim()) {
     res.status(400).json({ error: "bad_request", message: "nombre is required" });
     return;
@@ -88,10 +89,33 @@ router.post("/", authMiddleware, requireAdmin, async (req: AuthRequest, res) => 
       orden: maxOrden + 1,
       nombre: nombre.trim(),
       descripcion: descripcion?.trim() ?? null,
+      duracionHoras: typeof duracionHoras === "number" && duracionHoras > 0 ? Math.round(duracionHoras) : 1,
       activo: true,
     };
     const [created] = await db.insert(catalogoActividadesTable).values(row).returning();
     res.status(201).json(created);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+router.patch("/:id", authMiddleware, requireAdmin, async (req: AuthRequest, res) => {
+  const { nombre, descripcion, duracionHoras } = req.body;
+  try {
+    const updates: Record<string, any> = { updatedAt: new Date() };
+    if (nombre !== undefined) updates.nombre = nombre.trim();
+    if (descripcion !== undefined) updates.descripcion = descripcion?.trim() ?? null;
+    if (duracionHoras !== undefined) {
+      const h = Number(duracionHoras);
+      updates.duracionHoras = !isNaN(h) && h > 0 ? Math.round(h) : 1;
+    }
+    const [updated] = await db
+      .update(catalogoActividadesTable)
+      .set(updates)
+      .where(eq(catalogoActividadesTable.id, req.params.id))
+      .returning();
+    res.json(updated);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "server_error" });
@@ -120,13 +144,13 @@ router.get("/export", authMiddleware, requireAdmin, async (_req: AuthRequest, re
       .orderBy(asc(catalogoActividadesTable.orden));
 
     const data = [
-      ["Tarea Num.", "Tarea", "Descripción (breve)"],
-      ...rows.map(r => [r.orden, r.nombre, r.descripcion ?? ""]),
+      ["Tarea Num.", "Tarea", "Duración (horas)", "Descripción (breve)"],
+      ...rows.map(r => [r.orden, r.nombre, r.duracionHoras ?? 1, r.descripcion ?? ""]),
     ];
 
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet(data);
-    ws["!cols"] = [{ wch: 12 }, { wch: 55 }, { wch: 80 }];
+    ws["!cols"] = [{ wch: 12 }, { wch: 55 }, { wch: 18 }, { wch: 80 }];
     XLSX.utils.book_append_sheet(wb, ws, "Actividades");
 
     const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
@@ -150,14 +174,23 @@ router.post("/import", authMiddleware, requireAdmin, upload.single("file"), asyn
     const ws = wb.Sheets[sheetName];
     const rows = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1 });
 
-    const actividades: { orden: number; nombre: string; descripcion: string | null }[] = [];
+    const actividades: { orden: number; nombre: string; duracionHoras: number; descripcion: string | null }[] = [];
     for (const row of rows) {
       if (!row || row.length < 2) continue;
       const orden = Number(row[0]);
       const nombre = String(row[1] ?? "").trim();
       if (!nombre || isNaN(orden)) continue;
-      const descripcion = row[2] ? String(row[2]).trim() : null;
-      actividades.push({ orden, nombre, descripcion });
+      const col2 = row[2];
+      const col3 = row[3];
+      let duracionHoras = 1;
+      let descripcion: string | null = null;
+      if (col2 !== undefined && !isNaN(Number(col2)) && Number(col2) > 0) {
+        duracionHoras = Math.round(Number(col2));
+        descripcion = col3 ? String(col3).trim() : null;
+      } else {
+        descripcion = col2 ? String(col2).trim() : null;
+      }
+      actividades.push({ orden, nombre, duracionHoras, descripcion });
     }
 
     if (actividades.length === 0) {
@@ -172,6 +205,7 @@ router.post("/import", authMiddleware, requireAdmin, upload.single("file"), asyn
       orden: a.orden,
       nombre: a.nombre,
       descripcion: a.descripcion,
+      duracionHoras: a.duracionHoras,
       activo: true,
     }));
     await db.insert(catalogoActividadesTable).values(newRows);

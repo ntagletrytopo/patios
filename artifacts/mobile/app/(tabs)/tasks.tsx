@@ -35,6 +35,11 @@ function AdminCatalogoView() {
   const [showAdd, setShowAdd] = useState(false);
   const [newNombre, setNewNombre] = useState("");
   const [newDesc, setNewDesc] = useState("");
+  const [newHoras, setNewHoras] = useState("1");
+  const [editItem, setEditItem] = useState<CatalogoActividad | null>(null);
+  const [editNombre, setEditNombre] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [editHoras, setEditHoras] = useState("1");
   const [excelBusy, setExcelBusy] = useState(false);
 
   const { data: actividades, isLoading } = useQuery({
@@ -43,15 +48,33 @@ function AdminCatalogoView() {
   });
 
   const createMut = useMutation({
-    mutationFn: (data: { nombre: string; descripcion?: string }) => catalogoApi.create(data),
+    mutationFn: (data: { nombre: string; descripcion?: string; duracionHoras: number }) => catalogoApi.create(data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["catalogo"] });
       setShowAdd(false);
       setNewNombre("");
       setNewDesc("");
+      setNewHoras("1");
     },
     onError: (e: any) => Alert.alert("Error", e.message),
   });
+
+  const updateMut = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: { nombre?: string; descripcion?: string; duracionHoras?: number } }) =>
+      catalogoApi.update(id, data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["catalogo"] });
+      setEditItem(null);
+    },
+    onError: (e: any) => Alert.alert("Error", e.message),
+  });
+
+  const openEdit = (item: CatalogoActividad) => {
+    setEditItem(item);
+    setEditNombre(item.nombre);
+    setEditDesc(item.descripcion ?? "");
+    setEditHoras(String(item.duracionHoras ?? 1));
+  };
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => catalogoApi.delete(id),
@@ -204,19 +227,35 @@ function AdminCatalogoView() {
                 <Text style={[styles.actividadNombre, { color: C.text }]} numberOfLines={2}>
                   {item.nombre}
                 </Text>
-                {item.descripcion ? (
-                  <Text style={[styles.actividadDesc, { color: C.textMuted }]} numberOfLines={2}>
-                    {item.descripcion}
-                  </Text>
-                ) : null}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+                  <View style={{ backgroundColor: C.info + "18", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
+                    <Text style={{ fontSize: 11, color: C.info, fontFamily: "Inter_600SemiBold" }}>
+                      {item.duracionHoras ?? 1} h
+                    </Text>
+                  </View>
+                  {item.descripcion ? (
+                    <Text style={[styles.actividadDesc, { color: C.textMuted, flex: 1 }]} numberOfLines={1}>
+                      {item.descripcion}
+                    </Text>
+                  ) : null}
+                </View>
               </View>
-              <TouchableOpacity
-                onPress={() => confirmDelete(item)}
-                style={styles.deleteBtn}
-                hitSlop={10}
-              >
-                <Ionicons name="trash-outline" size={18} color="#E53E3E" />
-              </TouchableOpacity>
+              <View style={{ flexDirection: "row", gap: 2 }}>
+                <TouchableOpacity
+                  onPress={() => openEdit(item)}
+                  style={styles.deleteBtn}
+                  hitSlop={10}
+                >
+                  <Ionicons name="pencil-outline" size={17} color={C.info} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => confirmDelete(item)}
+                  style={styles.deleteBtn}
+                  hitSlop={10}
+                >
+                  <Ionicons name="trash-outline" size={18} color="#E53E3E" />
+                </TouchableOpacity>
+              </View>
             </View>
           )}
         />
@@ -240,6 +279,15 @@ function AdminCatalogoView() {
               placeholderTextColor={C.textMuted}
               autoFocus
             />
+            <Text style={[styles.fieldLabel, { color: C.textSecondary }]}>Duración por defecto (horas)</Text>
+            <TextInput
+              style={[styles.input, { borderColor: C.border, color: C.text }]}
+              value={newHoras}
+              onChangeText={setNewHoras}
+              placeholder="1"
+              placeholderTextColor={C.textMuted}
+              keyboardType="numeric"
+            />
             <Text style={[styles.fieldLabel, { color: C.textSecondary }]}>Descripción (opcional)</Text>
             <TextInput
               style={[styles.input, styles.inputMulti, { borderColor: C.border, color: C.text }]}
@@ -254,7 +302,8 @@ function AdminCatalogoView() {
               style={[styles.saveBtn, { backgroundColor: C.accent, opacity: createMut.isPending ? 0.6 : 1 }]}
               onPress={() => {
                 if (!newNombre.trim()) return Alert.alert("Error", "El nombre es obligatorio");
-                createMut.mutate({ nombre: newNombre.trim(), descripcion: newDesc.trim() || undefined });
+                const h = parseInt(newHoras) || 1;
+                createMut.mutate({ nombre: newNombre.trim(), descripcion: newDesc.trim() || undefined, duracionHoras: h });
               }}
               disabled={createMut.isPending}
             >
@@ -262,6 +311,62 @@ function AdminCatalogoView() {
                 <ActivityIndicator color="#FFF" size="small" />
               ) : (
                 <Text style={styles.saveBtnText}>Agregar actividad</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={!!editItem} animationType="slide" transparent onRequestClose={() => setEditItem(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalBox, { backgroundColor: C.background, borderColor: C.border }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: C.text }]}>Editar actividad</Text>
+              <Pressable onPress={() => setEditItem(null)}>
+                <Ionicons name="close" size={22} color={C.textMuted} />
+              </Pressable>
+            </View>
+            <Text style={[styles.fieldLabel, { color: C.textSecondary }]}>Nombre *</Text>
+            <TextInput
+              style={[styles.input, { borderColor: C.border, color: C.text }]}
+              value={editNombre}
+              onChangeText={setEditNombre}
+              placeholder="Nombre de la actividad"
+              placeholderTextColor={C.textMuted}
+            />
+            <Text style={[styles.fieldLabel, { color: C.textSecondary }]}>Duración por defecto (horas)</Text>
+            <TextInput
+              style={[styles.input, { borderColor: C.border, color: C.text }]}
+              value={editHoras}
+              onChangeText={setEditHoras}
+              placeholder="1"
+              placeholderTextColor={C.textMuted}
+              keyboardType="numeric"
+            />
+            <Text style={[styles.fieldLabel, { color: C.textSecondary }]}>Descripción (opcional)</Text>
+            <TextInput
+              style={[styles.input, styles.inputMulti, { borderColor: C.border, color: C.text }]}
+              value={editDesc}
+              onChangeText={setEditDesc}
+              placeholder="Descripción breve..."
+              placeholderTextColor={C.textMuted}
+              multiline
+              numberOfLines={3}
+            />
+            <TouchableOpacity
+              style={[styles.saveBtn, { backgroundColor: C.accent, opacity: updateMut.isPending ? 0.6 : 1 }]}
+              onPress={() => {
+                if (!editNombre.trim()) return Alert.alert("Error", "El nombre es obligatorio");
+                if (!editItem) return;
+                const h = parseInt(editHoras) || 1;
+                updateMut.mutate({ id: editItem.id, data: { nombre: editNombre.trim(), descripcion: editDesc.trim() || undefined, duracionHoras: h } });
+              }}
+              disabled={updateMut.isPending}
+            >
+              {updateMut.isPending ? (
+                <ActivityIndicator color="#FFF" size="small" />
+              ) : (
+                <Text style={styles.saveBtnText}>Guardar cambios</Text>
               )}
             </TouchableOpacity>
           </View>
