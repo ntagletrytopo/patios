@@ -6,3 +6,4 @@ export * from "./evidence";
 export * from "./approvals";
 export * from "./activity";
 export * from "./catalogo";
+export * from "./user_patios";

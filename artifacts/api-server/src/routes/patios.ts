@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { db, patiosTable, tasksTable, checklistItemsTable, evidenceTable, activityLogTable, usersTable, approvalsTable, catalogoActividadesTable } from "@workspace/db";
-import { eq, and, inArray, asc } from "drizzle-orm";
+import { db, patiosTable, tasksTable, checklistItemsTable, evidenceTable, activityLogTable, usersTable, approvalsTable, catalogoActividadesTable, userPatiosTable } from "@workspace/db";
+import { eq, and, inArray, asc, notInArray } from "drizzle-orm";
 import { authMiddleware, requireAdmin, generateId, type AuthRequest } from "../lib/auth.js";
 import { logActivity } from "../lib/activity.js";
 
@@ -45,17 +45,32 @@ async function getPatioWithStats(patioId: string) {
 
 router.get("/", authMiddleware, async (req: AuthRequest, res) => {
   try {
-    let conditions: any[] = [];
-    if (req.query.status) {
-      conditions.push(eq(patiosTable.status, req.query.status as any));
-    }
-    if (req.query.assignedTo) {
-      conditions.push(eq(patiosTable.responsableId, req.query.assignedTo as string));
-    }
+    const userRow = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!)).limit(1);
+    const role = userRow[0]?.role;
+    const isEjecucion = role === "ejecucion" || role === "terreno";
 
-    const patios = conditions.length > 0
-      ? await db.select().from(patiosTable).where(and(...conditions))
-      : await db.select().from(patiosTable);
+    let patios;
+
+    if (isEjecucion) {
+      // Only return patios in user's portfolio
+      const portfolio = await db.select().from(userPatiosTable).where(eq(userPatiosTable.userId, req.userId!));
+      const portfolioIds = portfolio.map(p => p.patioId);
+      if (portfolioIds.length === 0) {
+        return res.json([]);
+      }
+      patios = await db.select().from(patiosTable).where(inArray(patiosTable.id, portfolioIds));
+    } else {
+      let conditions: any[] = [];
+      if (req.query.status) {
+        conditions.push(eq(patiosTable.status, req.query.status as any));
+      }
+      if (req.query.assignedTo) {
+        conditions.push(eq(patiosTable.responsableId, req.query.assignedTo as string));
+      }
+      patios = conditions.length > 0
+        ? await db.select().from(patiosTable).where(and(...conditions))
+        : await db.select().from(patiosTable);
+    }
 
     const userIds = [...new Set(patios.map(p => p.responsableId).filter(Boolean))] as string[];
     const users = userIds.length > 0 ? await db.select().from(usersTable).where(inArray(usersTable.id, userIds)) : [];
@@ -81,6 +96,66 @@ router.get("/", authMiddleware, async (req: AuthRequest, res) => {
     });
 
     res.json(result);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+// GET /patios/available — patios NOT yet in user's portfolio (ejecución only)
+router.get("/available", authMiddleware, async (req: AuthRequest, res) => {
+  try {
+    const portfolio = await db.select().from(userPatiosTable).where(eq(userPatiosTable.userId, req.userId!));
+    const portfolioIds = portfolio.map(p => p.patioId);
+
+    const allPatios = portfolioIds.length > 0
+      ? await db.select().from(patiosTable).where(notInArray(patiosTable.id, portfolioIds))
+      : await db.select().from(patiosTable);
+
+    const tasks = await db.select().from(tasksTable);
+    const checklist = await db.select().from(checklistItemsTable);
+
+    const result = allPatios.map(patio => {
+      const patioTasks = tasks.filter(t => t.patioId === patio.id);
+      const patioChecklist = checklist.filter(c => c.patioId === patio.id);
+      const totalTareas = patioTasks.length;
+      const tareasCompletadas = patioTasks.filter(t => t.status === "completada" || t.status === "aprobada").length;
+      const checklistDone = patioChecklist.filter(i => i.resultado !== "pendiente").length;
+      const checklistProgress = patioChecklist.length > 0 ? checklistDone / patioChecklist.length : 0;
+      return { ...patio, totalTareas, tareasCompletadas, checklistProgress, responsableNombre: null };
+    });
+
+    res.json(result);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+// POST /patios/:id/portfolio — add patio to portfolio
+router.post("/:id/portfolio", authMiddleware, async (req: AuthRequest, res) => {
+  try {
+    await db.insert(userPatiosTable).values({
+      userId: req.userId!,
+      patioId: req.params.id,
+    }).onConflictDoNothing();
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+// DELETE /patios/:id/portfolio — remove patio from portfolio
+router.delete("/:id/portfolio", authMiddleware, async (req: AuthRequest, res) => {
+  try {
+    await db.delete(userPatiosTable).where(
+      and(
+        eq(userPatiosTable.userId, req.userId!),
+        eq(userPatiosTable.patioId, req.params.id)
+      )
+    );
+    res.json({ ok: true });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "server_error" });

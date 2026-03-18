@@ -216,6 +216,9 @@ export const patiosApi = {
     actividades: { catalogoId: string; nombre: string; descripcion?: string | null; duracionHoras: number; orden: number }[];
   }) => api.post<Patio>("/patios", data),
   delete: (id: string) => api.delete<{ ok: boolean }>(`/patios/${id}`),
+  listAvailable: () => api.get<Patio[]>("/patios/available"),
+  addToPortfolio: (id: string) => api.post<{ ok: boolean }>(`/patios/${id}/portfolio`, {}),
+  removeFromPortfolio: (id: string) => api.delete<{ ok: boolean }>(`/patios/${id}/portfolio`),
   update: (id: string, data: Partial<{
     nombre: string; fase: string; banco: string; poligono: string;
     fechaPlanificada: string | null; fechaReal: string | null;
