@@ -294,3 +294,45 @@ export const usersApi = {
   update: (id: string, data: Partial<{ name: string; email: string; role: string; active: boolean; password: string }>) =>
     api.patch<User>(`/users/${id}`, data),
 };
+
+// Catalogo Actividades
+export interface CatalogoActividad {
+  id: string;
+  orden: number;
+  nombre: string;
+  descripcion: string | null;
+  activo: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+async function rawRequest(path: string, options: RequestInit = {}): Promise<Response> {
+  const token = await getToken();
+  const headers: Record<string, string> = { ...(options.headers as Record<string, string> ?? {}) };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  return fetch(`${BASE_URL}${path}`, { ...options, headers });
+}
+
+export const catalogoApi = {
+  list: () => api.get<CatalogoActividad[]>("/catalogo"),
+  create: (data: { nombre: string; descripcion?: string }) =>
+    api.post<CatalogoActividad>("/catalogo", data),
+  delete: (id: string) => api.delete<{ ok: boolean }>(`/catalogo/${id}`),
+  exportUrl: () => `${BASE_URL}/catalogo/export`,
+  downloadExcel: () => rawRequest("/catalogo/export"),
+  importExcel: async (fileUri: string, fileName: string): Promise<{ ok: boolean; imported: number }> => {
+    const token = await getToken();
+    const formData = new FormData();
+    formData.append("file", { uri: fileUri, name: fileName, type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } as any);
+    const res = await fetch(`${BASE_URL}/catalogo/import`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: "network_error" }));
+      throw new Error(err.message ?? err.error ?? `HTTP ${res.status}`);
+    }
+    return res.json();
+  },
+};

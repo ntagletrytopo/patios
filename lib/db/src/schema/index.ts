@@ -5,3 +5,4 @@ export * from "./checklist";
 export * from "./evidence";
 export * from "./approvals";
 export * from "./activity";
+export * from "./catalogo";
