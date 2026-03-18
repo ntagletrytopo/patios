@@ -171,7 +171,7 @@ router.get("/:id", authMiddleware, async (req, res) => {
 
 router.patch("/:id", authMiddleware, async (req: AuthRequest, res) => {
   const { nombre, descripcion, responsableId, fechaCompromiso, status, prioridad, observaciones, orden, duracionDias,
-    fechaInicioReal, fechaFinReal, estadoEjecucion, comentarioEjecucion } = req.body;
+    fechaInicioReal, fechaFinReal, estadoEjecucion, comentarioEjecucion, latInicio, lngInicio } = req.body;
   try {
     const existing = await db.select().from(tasksTable).where(eq(tasksTable.id, req.params.id)).limit(1);
     if (!existing[0]) {
@@ -193,6 +193,8 @@ router.patch("/:id", authMiddleware, async (req: AuthRequest, res) => {
     if (fechaFinReal !== undefined) updates.fechaFinReal = fechaFinReal ? new Date(fechaFinReal) : null;
     if (estadoEjecucion !== undefined) updates.estadoEjecucion = estadoEjecucion;
     if (comentarioEjecucion !== undefined) updates.comentarioEjecucion = comentarioEjecucion;
+    if (typeof latInicio === "number") updates.latInicio = latInicio;
+    if (typeof lngInicio === "number") updates.lngInicio = lngInicio;
 
     // When starting: set planned end = start + duration; cascade rest
     if (fechaInicioReal && !prev.fechaInicioReal) {

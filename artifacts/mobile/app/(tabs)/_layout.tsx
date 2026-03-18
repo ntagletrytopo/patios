@@ -100,6 +100,22 @@ export default function TabLayout() {
         }
       />
       <Tabs.Screen
+        name="mapa"
+        options={
+          isAdmin
+            ? {
+                title: "Mapa",
+                tabBarIcon: ({ color }) =>
+                  isIOS ? (
+                    <SymbolView name="map" tintColor={color} size={22} />
+                  ) : (
+                    <Ionicons name="map-outline" size={22} color={color} />
+                  ),
+              }
+            : { href: null }
+        }
+      />
+      <Tabs.Screen
         name="profile"
         options={{
           title: "Perfil",

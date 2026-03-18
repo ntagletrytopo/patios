@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
+import * as Location from "expo-location";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import React, { useLayoutEffect, useState } from "react";
 import {
@@ -193,8 +194,18 @@ function EjecucionPatioView({ id }: { id: string }) {
 
   const handleStart = async (taskId: string) => {
     setStarting(taskId);
+    let coords: { lat: number; lng: number } | undefined;
     try {
-      await tasksApi.startTask(taskId);
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status === "granted") {
+        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+        coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      }
+    } catch {
+      // Location unavailable — proceed without it
+    }
+    try {
+      await tasksApi.startTask(taskId, coords);
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       qc.invalidateQueries({ queryKey: ["tasks", "patio", id] });
       qc.invalidateQueries({ queryKey: ["patio", id] });

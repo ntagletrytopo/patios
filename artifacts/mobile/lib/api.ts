@@ -282,6 +282,7 @@ export const tasksApi = {
     observaciones: string; orden: number; duracionDias: number;
     fechaInicioReal: string | null; fechaFinReal: string | null;
     estadoEjecucion: string | null; comentarioEjecucion: string | null;
+    latInicio: number | null; lngInicio: number | null;
   }>) => api.patch<Task>(`/tasks/${id}`, data),
   reorder: (taskIds: string[]) =>
     api.post<{ success: boolean }>("/tasks/reorder", { taskIds }),
@@ -295,11 +296,12 @@ export const tasksApi = {
   }) => api.post<Task>("/tasks/extra", data),
   submitReview: (id: string, observaciones?: string) =>
     api.post<Task>(`/tasks/${id}/submit-review`, { observaciones }),
-  startTask: (id: string) =>
+  startTask: (id: string, coords?: { lat: number; lng: number }) =>
     api.patch<Task>(`/tasks/${id}`, {
       fechaInicioReal: new Date().toISOString(),
       status: "en_progreso",
       estadoEjecucion: "proceso",
+      ...(coords ? { latInicio: coords.lat, lngInicio: coords.lng } : {}),
     }),
   setEstado: (id: string, estado: "proceso" | "detenido", comentario?: string) =>
     api.patch<Task>(`/tasks/${id}`, { estadoEjecucion: estado, comentarioEjecucion: comentario ?? null }),
@@ -403,6 +405,24 @@ export const catalogoApi = {
     }
     return res.json();
   },
+};
+
+// Map API
+export type GeoTask = {
+  id: string;
+  nombre: string;
+  patioId: string;
+  patioNombre: string | null;
+  patioCodigo: string | null;
+  lat: number;
+  lng: number;
+  status: TaskStatus;
+  fechaInicioReal: string | null;
+  responsableNombre: string | null;
+};
+
+export const mapApi = {
+  getLocations: () => api.get<GeoTask[]>("/patios/map/locations"),
 };
 
 // Messages API

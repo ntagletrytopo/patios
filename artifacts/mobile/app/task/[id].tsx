@@ -3,6 +3,7 @@ import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
+import * as Location from "expo-location";
 import {
   ActivityIndicator,
   Alert,
@@ -78,6 +79,29 @@ export default function TaskDetailScreen() {
     if (!canEdit) return;
     try {
       await tasksApi.update(id, { status: newStatus as any });
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      qc.invalidateQueries({ queryKey: ["task", id] });
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.invalidateQueries({ queryKey: ["tasks", "patio", task?.patioId] });
+    } catch (err: any) {
+      Alert.alert("Error", err.message);
+    }
+  };
+
+  const handleStartTask = async () => {
+    if (!canEdit) return;
+    let coords: { lat: number; lng: number } | undefined;
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status === "granted") {
+        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+        coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      }
+    } catch {
+      // Location unavailable — proceed without it
+    }
+    try {
+      await tasksApi.startTask(id, coords);
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       qc.invalidateQueries({ queryKey: ["task", id] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
@@ -229,7 +253,7 @@ export default function TaskDetailScreen() {
             {/* Quick status actions for terreno */}
             {canEdit && task.status === "pendiente" && (
               <TouchableOpacity
-                onPress={() => handleStatusChange("en_progreso")}
+                onPress={handleStartTask}
                 style={[styles.actionBtn, { backgroundColor: C.navy }]}
               >
                 <Ionicons name="play-outline" size={18} color="#FFFFFF" />
@@ -249,7 +273,7 @@ export default function TaskDetailScreen() {
 
             {canEdit && task.status === "bloqueada" && (
               <TouchableOpacity
-                onPress={() => handleStatusChange("en_progreso")}
+                onPress={handleStartTask}
                 style={[styles.actionBtn, { backgroundColor: C.warning }]}
               >
                 <Ionicons name="lock-open-outline" size={18} color="#FFFFFF" />

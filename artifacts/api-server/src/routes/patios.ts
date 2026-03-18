@@ -500,4 +500,33 @@ router.get("/dashboard/user", authMiddleware, async (req: AuthRequest, res) => {
   }
 });
 
+// GET /patios/map — all tasks with GPS coordinates (admin only)
+router.get("/map/locations", authMiddleware, requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const tasks = await db.select().from(tasksTable);
+    const patios = await db.select().from(patiosTable);
+    const users = await db.select().from(usersTable);
+    const patioMap = Object.fromEntries(patios.map(p => [p.id, p]));
+    const userMap = Object.fromEntries(users.map(u => [u.id, u]));
+    const geoTasks = tasks
+      .filter(t => t.latInicio !== null && t.lngInicio !== null)
+      .map(t => ({
+        id: t.id,
+        nombre: t.nombre,
+        patioId: t.patioId,
+        patioNombre: patioMap[t.patioId]?.nombre ?? null,
+        patioCodigo: patioMap[t.patioId]?.codigo ?? null,
+        lat: t.latInicio,
+        lng: t.lngInicio,
+        status: t.status,
+        fechaInicioReal: t.fechaInicioReal,
+        responsableNombre: t.responsableId ? (userMap[t.responsableId]?.name ?? null) : null,
+      }));
+    res.json(geoTasks);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
 export default router;
