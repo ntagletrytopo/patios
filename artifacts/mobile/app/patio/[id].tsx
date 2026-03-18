@@ -575,6 +575,7 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
   const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteModal, setDeleteModal] = useState(false);
 
   const patioQ = useQuery({ queryKey: ["patio", id], queryFn: () => patiosApi.get(id) });
   const checklistQ = useQuery({
@@ -695,30 +696,21 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
     }
   };
 
-  const handleDelete = () => {
-    Alert.alert(
-      "Eliminar Patio",
-      `¿Estás seguro que deseas eliminar el patio "${patio?.nombre}"? Esta acción no se puede deshacer.`,
-      [
-        { text: "Cancelar", style: "cancel" },
-        {
-          text: "Eliminar",
-          style: "destructive",
-          onPress: async () => {
-            setDeleting(true);
-            try {
-              await patiosApi.delete(id);
-              qc.invalidateQueries({ queryKey: ["patios"] });
-              qc.invalidateQueries({ queryKey: ["dashboard"] });
-              router.back();
-            } catch (err: any) {
-              Alert.alert("Error", err.message ?? "No se pudo eliminar el patio");
-              setDeleting(false);
-            }
-          },
-        },
-      ]
-    );
+  const handleDelete = () => setDeleteModal(true);
+
+  const confirmDelete = async () => {
+    setDeleting(true);
+    try {
+      await patiosApi.delete(id);
+      setDeleteModal(false);
+      qc.invalidateQueries({ queryKey: ["patios"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+      router.back();
+    } catch (err: any) {
+      setDeleteModal(false);
+      Alert.alert("Error", err.message ?? "No se pudo eliminar el patio");
+      setDeleting(false);
+    }
   };
 
   const TABS: { id: Tab; label: string; icon: string }[] = [
@@ -1053,7 +1045,44 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
         )}
       </ScrollView>
 
-      {/* Submit Review Modal */}
+      {/* Delete Confirmation Modal */}
+      <Modal visible={deleteModal} transparent animationType="fade" onRequestClose={() => setDeleteModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: "#FFFFFF", borderRadius: 16 }]}>
+            <View style={{ alignItems: "center", marginBottom: 4 }}>
+              <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: "#FEE2E2", alignItems: "center", justifyContent: "center", marginBottom: 10 }}>
+                <Ionicons name="trash-outline" size={24} color="#DC2626" />
+              </View>
+              <Text style={[styles.modalTitle, { color: Colors.light.text, textAlign: "center" }]}>Eliminar Patio</Text>
+            </View>
+            <Text style={[styles.modalDesc, { color: Colors.light.textSecondary, textAlign: "center" }]}>
+              ¿Estás seguro que deseas eliminar el patio{"\n"}
+              <Text style={{ fontFamily: "Inter_700Bold", color: Colors.light.text }}>"{patio.nombre}"</Text>?{"\n"}
+              Esta acción no se puede deshacer.
+            </Text>
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                onPress={() => setDeleteModal(false)}
+                style={[styles.modalBtn, { backgroundColor: Colors.light.backgroundSecondary }]}
+                disabled={deleting}
+              >
+                <Text style={[styles.modalBtnText, { color: Colors.light.text }]}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={confirmDelete}
+                style={[styles.modalBtn, { backgroundColor: "#DC2626" }]}
+                disabled={deleting}
+              >
+                {deleting
+                  ? <ActivityIndicator size="small" color="#FFFFFF" />
+                  : <Text style={[styles.modalBtnText, { color: "#FFFFFF" }]}>Eliminar</Text>
+                }
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={submitModal} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { backgroundColor: "#FFFFFF" }]}>
