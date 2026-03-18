@@ -93,21 +93,39 @@ function AdminCatalogoView() {
       const res = await catalogoApi.downloadExcel();
       if (!res.ok) throw new Error("Error al descargar");
       const blob = await res.blob();
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const base64 = (reader.result as string).split(",")[1];
-        const uri = FileSystem.cacheDirectory + "Actividades_Pelambres.xlsx";
-        await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
-        if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(uri, {
-            mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            dialogTitle: "Guardar Excel de Actividades",
-          });
-        } else {
-          Alert.alert("Descargado", "Archivo guardado en caché del dispositivo.");
-        }
-      };
-      reader.readAsDataURL(blob);
+
+      if (isWeb) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "Actividades_Pelambres.xlsx";
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 200);
+      } else {
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            const base64 = (reader.result as string).split(",")[1];
+            const uri = FileSystem.cacheDirectory + "Actividades_Pelambres.xlsx";
+            await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
+            if (await Sharing.isAvailableAsync()) {
+              await Sharing.shareAsync(uri, {
+                mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                dialogTitle: "Guardar Excel de Actividades",
+              });
+            } else {
+              Alert.alert("Descargado", "Archivo guardado en caché del dispositivo.");
+            }
+          } catch (e: any) {
+            Alert.alert("Error", e.message);
+          } finally {
+            setExcelBusy(false);
+          }
+        };
+        reader.readAsDataURL(blob);
+        return;
+      }
     } catch (e: any) {
       Alert.alert("Error", e.message);
     } finally {
