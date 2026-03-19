@@ -100,6 +100,10 @@ export interface Patio {
   totalTareas: number;
   tareasCompletadas: number;
   checklistProgress: number;
+  createdBy?: string | null;
+  createdByNombre?: string | null;
+  deletedAt?: string | null;
+  deletedBy?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -247,6 +251,7 @@ export const patiosApi = {
     observaciones?: string;
     actividades: { catalogoId: string; nombre: string; descripcion?: string | null; duracionHoras: number; orden: number }[];
   }) => api.post<Patio>("/patios", data),
+  softDelete: (id: string) => api.delete<{ ok: boolean }>(`/patios/${id}/soft`),
   delete: (id: string) => api.delete<{ ok: boolean }>(`/patios/${id}`),
   listAvailable: () => api.get<Patio[]>("/patios/available"),
   addToPortfolio: (id: string) => api.post<{ ok: boolean }>(`/patios/${id}/portfolio`, {}),

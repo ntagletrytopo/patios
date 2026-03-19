@@ -9,22 +9,29 @@ import { StatusChip } from "./StatusChip";
 interface PatioCardProps {
   patio: Patio;
   onPress: () => void;
+  isAdmin?: boolean;
 }
 
-export function PatioCard({ patio, onPress }: PatioCardProps) {
+export function PatioCard({ patio, onPress, isAdmin }: PatioCardProps) {
   const C = Colors.light;
+  const isDeleted = !!patio.deletedAt;
   const progress = patio.totalTareas > 0 ? patio.tareasCompletadas / patio.totalTareas : 0;
 
   const isDelayed =
+    !isDeleted &&
     patio.fechaPlanificada &&
     new Date(patio.fechaPlanificada) < new Date() &&
     !["entregado", "cerrado"].includes(patio.status);
 
   return (
-    <TouchableOpacity onPress={onPress} style={styles.card} activeOpacity={0.75}>
+    <TouchableOpacity
+      onPress={isDeleted ? undefined : onPress}
+      style={[styles.card, isDeleted && styles.cardDeleted]}
+      activeOpacity={isDeleted ? 1 : 0.75}
+    >
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Text style={[styles.codigo, { color: C.accent }]}>{patio.codigo}</Text>
+          <Text style={[styles.codigo, { color: isDeleted ? C.textMuted : C.accent }]}>{patio.codigo}</Text>
           {isDelayed && (
             <View style={[styles.delayBadge, { backgroundColor: C.errorBg }]}>
               <Ionicons name="warning-outline" size={11} color={C.error} />
@@ -32,22 +39,32 @@ export function PatioCard({ patio, onPress }: PatioCardProps) {
             </View>
           )}
         </View>
-        <StatusChip type="patio" value={patio.status} size="sm" />
+        {isDeleted ? (
+          <View style={[styles.deletedChip]}>
+            <Ionicons name="trash-outline" size={12} color="#DC2626" />
+            <Text style={styles.deletedChipText}>Eliminado</Text>
+          </View>
+        ) : (
+          <StatusChip type="patio" value={patio.status} size="sm" />
+        )}
       </View>
 
-      <Text style={[styles.nombre, { color: C.text }]} numberOfLines={2}>
+      <Text
+        style={[styles.nombre, { color: isDeleted ? C.textMuted : C.text }]}
+        numberOfLines={2}
+      >
         {patio.nombre}
       </Text>
 
       <View style={styles.meta}>
         <View style={styles.metaItem}>
           <Ionicons name="layers-outline" size={13} color={C.textMuted} />
-          <Text style={[styles.metaText, { color: C.textSecondary }]}>{patio.fase}</Text>
+          <Text style={[styles.metaText, { color: C.textSecondary }]}>{patio.fase || "—"}</Text>
         </View>
         <View style={styles.metaDot} />
         <View style={styles.metaItem}>
           <Ionicons name="git-branch-outline" size={13} color={C.textMuted} />
-          <Text style={[styles.metaText, { color: C.textSecondary }]}>{patio.banco}</Text>
+          <Text style={[styles.metaText, { color: C.textSecondary }]}>{patio.banco || "—"}</Text>
         </View>
         {patio.responsableNombre && (
           <>
@@ -62,25 +79,47 @@ export function PatioCard({ patio, onPress }: PatioCardProps) {
         )}
       </View>
 
-      <View style={styles.footer}>
-        <View style={styles.progressSection}>
-          <View style={styles.progressHeader}>
-            <Text style={[styles.progressLabel, { color: C.textMuted }]}>
-              Tareas {patio.tareasCompletadas}/{patio.totalTareas}
-            </Text>
-            <Text style={[styles.progressPct, { color: C.textSecondary }]}>
-              {Math.round(progress * 100)}%
+      {!isDeleted && (
+        <View style={styles.footer}>
+          <View style={styles.progressSection}>
+            <View style={styles.progressHeader}>
+              <Text style={[styles.progressLabel, { color: C.textMuted }]}>
+                Tareas {patio.tareasCompletadas}/{patio.totalTareas}
+              </Text>
+              <Text style={[styles.progressPct, { color: C.textSecondary }]}>
+                {Math.round(progress * 100)}%
+              </Text>
+            </View>
+            <ProgressBar progress={progress} color={C.accent} />
+          </View>
+          <View style={[styles.checklistBadge, { backgroundColor: C.backgroundSecondary }]}>
+            <Ionicons name="checkmark-circle-outline" size={14} color={C.textMuted} />
+            <Text style={[styles.checklistText, { color: C.textSecondary }]}>
+              {Math.round(patio.checklistProgress * 100)}%
             </Text>
           </View>
-          <ProgressBar progress={progress} color={C.accent} />
         </View>
-        <View style={[styles.checklistBadge, { backgroundColor: C.backgroundSecondary }]}>
-          <Ionicons name="checkmark-circle-outline" size={14} color={C.textMuted} />
-          <Text style={[styles.checklistText, { color: C.textSecondary }]}>
-            {Math.round(patio.checklistProgress * 100)}%
+      )}
+
+      {isAdmin && (
+        <View style={[styles.creatorRow, isDeleted && { marginTop: 8 }]}>
+          <Ionicons name="person-circle-outline" size={13} color={C.textMuted} />
+          <Text style={[styles.creatorText, { color: C.textMuted }]}>
+            {patio.createdByNombre ? `Creado por ${patio.createdByNombre}` : "Creador desconocido"}
+            {" · "}
+            {new Date(patio.createdAt).toLocaleDateString("es-CL", { day: "numeric", month: "short", year: "numeric" })}
           </Text>
         </View>
-      </View>
+      )}
+
+      {isAdmin && isDeleted && patio.deletedAt && (
+        <View style={styles.deletedRow}>
+          <Ionicons name="time-outline" size={13} color="#DC2626" />
+          <Text style={styles.deletedRowText}>
+            Eliminado el {new Date(patio.deletedAt).toLocaleDateString("es-CL", { day: "numeric", month: "short", year: "numeric" })}
+          </Text>
+        </View>
+      )}
     </TouchableOpacity>
   );
 }
@@ -99,6 +138,12 @@ const styles = StyleSheet.create({
     elevation: 2,
     borderWidth: 1,
     borderColor: "#E9ECEF",
+  },
+  cardDeleted: {
+    opacity: 0.65,
+    borderColor: "#FECACA",
+    borderStyle: "dashed",
+    backgroundColor: "#FFF5F5",
   },
   header: {
     flexDirection: "row",
@@ -129,6 +174,20 @@ const styles = StyleSheet.create({
   delayText: {
     fontSize: 10,
     fontFamily: "Inter_600SemiBold",
+  },
+  deletedChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 20,
+    backgroundColor: "#FEE2E2",
+  },
+  deletedChipText: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    color: "#DC2626",
   },
   nombre: {
     fontSize: 15,
@@ -190,5 +249,29 @@ const styles = StyleSheet.create({
   checklistText: {
     fontSize: 12,
     fontFamily: "Inter_600SemiBold",
+  },
+  creatorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#F3F4F6",
+  },
+  creatorText: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+  },
+  deletedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 4,
+  },
+  deletedRowText: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    color: "#DC2626",
   },
 });

@@ -27,6 +27,9 @@ export const patiosTable = pgTable("patios", {
   totalTareas: integer("total_tareas").notNull().default(0),
   tareasCompletadas: integer("tareas_completadas").notNull().default(0),
   checklistProgress: real("checklist_progress").notNull().default(0),
+  createdBy: text("created_by"),
+  deletedAt: timestamp("deleted_at"),
+  deletedBy: text("deleted_by"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

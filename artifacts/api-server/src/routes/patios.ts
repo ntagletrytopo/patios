@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, patiosTable, tasksTable, checklistItemsTable, evidenceTable, activityLogTable, usersTable, approvalsTable, catalogoActividadesTable, userPatiosTable, taskMessagesTable } from "@workspace/db";
-import { eq, and, inArray, asc, notInArray } from "drizzle-orm";
+import { eq, and, inArray, asc, notInArray, isNull } from "drizzle-orm";
 import { authMiddleware, requireAdmin, generateId, type AuthRequest } from "../lib/auth.js";
 import { logActivity } from "../lib/activity.js";
 
@@ -52,14 +52,17 @@ router.get("/", authMiddleware, async (req: AuthRequest, res) => {
     let patios;
 
     if (isEjecucion) {
-      // Only return patios in user's portfolio
+      // Only return non-deleted patios in user's portfolio
       const portfolio = await db.select().from(userPatiosTable).where(eq(userPatiosTable.userId, req.userId!));
       const portfolioIds = portfolio.map(p => p.patioId);
       if (portfolioIds.length === 0) {
         return res.json([]);
       }
-      patios = await db.select().from(patiosTable).where(inArray(patiosTable.id, portfolioIds));
+      patios = await db.select().from(patiosTable).where(
+        and(inArray(patiosTable.id, portfolioIds), isNull(patiosTable.deletedAt))
+      );
     } else {
+      // Admin sees all patios including soft-deleted
       let conditions: any[] = [];
       if (req.query.status) {
         conditions.push(eq(patiosTable.status, req.query.status as any));
@@ -72,8 +75,11 @@ router.get("/", authMiddleware, async (req: AuthRequest, res) => {
         : await db.select().from(patiosTable);
     }
 
-    const userIds = [...new Set(patios.map(p => p.responsableId).filter(Boolean))] as string[];
-    const users = userIds.length > 0 ? await db.select().from(usersTable).where(inArray(usersTable.id, userIds)) : [];
+    const allUserIds = [...new Set([
+      ...patios.map(p => p.responsableId).filter(Boolean),
+      ...patios.map(p => p.createdBy).filter(Boolean),
+    ])] as string[];
+    const users = allUserIds.length > 0 ? await db.select().from(usersTable).where(inArray(usersTable.id, allUserIds)) : [];
     const userMap = Object.fromEntries(users.map(u => [u.id, u.name]));
 
     const tasks = await db.select().from(tasksTable);
@@ -92,6 +98,7 @@ router.get("/", authMiddleware, async (req: AuthRequest, res) => {
         tareasCompletadas,
         checklistProgress,
         responsableNombre: patio.responsableId ? userMap[patio.responsableId] ?? null : null,
+        createdByNombre: patio.createdBy ? userMap[patio.createdBy] ?? null : null,
       };
     });
 
@@ -193,6 +200,7 @@ router.post("/", authMiddleware, requireAdmin, async (req: AuthRequest, res) => 
       responsableId: null,
       observaciones: observaciones ?? null,
       status: "planificado",
+      createdBy: req.userId ?? null,
     });
 
     // Create checklist items
@@ -231,6 +239,31 @@ router.post("/", authMiddleware, requireAdmin, async (req: AuthRequest, res) => 
 
     const patio = await getPatioWithStats(id);
     res.status(201).json(patio);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "server_error" });
+  }
+});
+
+// DELETE /patios/:id/soft — soft delete by creator or admin
+router.delete("/:id/soft", authMiddleware, async (req: AuthRequest, res) => {
+  try {
+    const patio = await db.select().from(patiosTable).where(eq(patiosTable.id, req.params.id)).limit(1);
+    if (!patio[0]) {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+    const userRow = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!)).limit(1);
+    const isAdmin = userRow[0]?.role === "admin";
+    const isCreator = patio[0].createdBy === req.userId;
+    if (!isAdmin && !isCreator) {
+      res.status(403).json({ error: "forbidden" });
+      return;
+    }
+    await db.update(patiosTable)
+      .set({ deletedAt: new Date(), deletedBy: req.userId! })
+      .where(eq(patiosTable.id, req.params.id));
+    res.json({ ok: true });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "server_error" });

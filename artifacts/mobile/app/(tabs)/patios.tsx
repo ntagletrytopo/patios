@@ -234,10 +234,29 @@ export default function PatiosScreen() {
   const [statusFilter, setStatusFilter] = useState<PatioStatus | "all">("all");
   const [showAddModal, setShowAddModal] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<Patio | null>(null);
+  const [softDeleteTarget, setSoftDeleteTarget] = useState<Patio | null>(null);
+  const [hardDeleteTarget, setHardDeleteTarget] = useState<Patio | null>(null);
+  const qc = useQueryClient();
 
   const { data: patios, isLoading, refetch, isFetching } = useQuery({
     queryKey: ["patios"],
     queryFn: () => patiosApi.list(),
+  });
+
+  const softDeleteMutation = useMutation({
+    mutationFn: (id: string) => patiosApi.softDelete(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["patios"] });
+      setSoftDeleteTarget(null);
+    },
+  });
+
+  const hardDeleteMutation = useMutation({
+    mutationFn: (id: string) => patiosApi.delete(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["patios"] });
+      setHardDeleteTarget(null);
+    },
   });
 
   const filtered = (patios ?? []).filter(p => {
@@ -372,24 +391,99 @@ export default function PatiosScreen() {
           <FlatList
             data={filtered}
             keyExtractor={p => p.id}
-            renderItem={({ item }) => (
-              <View style={{ position: "relative" }}>
-                <PatioCard
-                  patio={item}
-                  onPress={() => router.push({ pathname: "/patio/[id]", params: { id: item.id } })}
-                />
-                {isEjecucion && (
-                  <TouchableOpacity
-                    onPress={() => setRemoveTarget(item)}
-                    style={[styles.removeChip, { backgroundColor: C.backgroundSecondary, borderColor: C.border }]}
-                    hitSlop={6}
-                  >
-                    <Ionicons name="folder-open-outline" size={13} color={C.textMuted} />
-                    <Text style={[styles.removeChipText, { color: C.textMuted }]}>Quitar</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            )}
+            renderItem={({ item }) => {
+              const isDeleted = !!item.deletedAt;
+              const isSoftConfirming = softDeleteTarget?.id === item.id;
+              const isHardConfirming = hardDeleteTarget?.id === item.id;
+              return (
+                <View style={{ position: "relative" }}>
+                  <PatioCard
+                    patio={item}
+                    isAdmin={isAdmin}
+                    onPress={() => router.push({ pathname: "/patio/[id]", params: { id: item.id } })}
+                  />
+
+                  {/* Admin soft-delete action — only on non-deleted patios */}
+                  {isAdmin && !isDeleted && (
+                    isSoftConfirming ? (
+                      <View style={[styles.confirmRow, { backgroundColor: C.backgroundSecondary, borderColor: C.border }]}>
+                        <Text style={[styles.confirmText, { color: C.text }]}>¿Marcar como eliminado?</Text>
+                        <TouchableOpacity
+                          onPress={() => softDeleteMutation.mutate(item.id)}
+                          disabled={softDeleteMutation.isPending}
+                          style={[styles.confirmBtn, { backgroundColor: "#FEE2E2" }]}
+                        >
+                          {softDeleteMutation.isPending
+                            ? <ActivityIndicator size="small" color="#DC2626" />
+                            : <Text style={[styles.confirmBtnText, { color: "#DC2626" }]}>Eliminar</Text>
+                          }
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => setSoftDeleteTarget(null)}
+                          style={[styles.confirmBtn, { backgroundColor: C.backgroundSecondary, borderWidth: 1, borderColor: C.border }]}
+                        >
+                          <Text style={[styles.confirmBtnText, { color: C.textSecondary }]}>Cancelar</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        onPress={() => setSoftDeleteTarget(item)}
+                        style={[styles.removeChip, { backgroundColor: "#FEF2F2", borderColor: "#FECACA" }]}
+                        hitSlop={6}
+                      >
+                        <Ionicons name="trash-outline" size={13} color="#DC2626" />
+                        <Text style={[styles.removeChipText, { color: "#DC2626" }]}>Eliminar</Text>
+                      </TouchableOpacity>
+                    )
+                  )}
+
+                  {/* Admin hard-delete action — only on soft-deleted patios */}
+                  {isAdmin && isDeleted && (
+                    isHardConfirming ? (
+                      <View style={[styles.confirmRow, { backgroundColor: "#FEF2F2", borderColor: "#FECACA" }]}>
+                        <Text style={[styles.confirmText, { color: "#991B1B" }]}>Esto eliminará todos los datos permanentemente.</Text>
+                        <TouchableOpacity
+                          onPress={() => hardDeleteMutation.mutate(item.id)}
+                          disabled={hardDeleteMutation.isPending}
+                          style={[styles.confirmBtn, { backgroundColor: "#DC2626" }]}
+                        >
+                          {hardDeleteMutation.isPending
+                            ? <ActivityIndicator size="small" color="#FFFFFF" />
+                            : <Text style={[styles.confirmBtnText, { color: "#FFFFFF" }]}>Eliminar definitivo</Text>
+                          }
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => setHardDeleteTarget(null)}
+                          style={[styles.confirmBtn, { backgroundColor: C.backgroundSecondary, borderWidth: 1, borderColor: C.border }]}
+                        >
+                          <Text style={[styles.confirmBtnText, { color: C.textSecondary }]}>Cancelar</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        onPress={() => setHardDeleteTarget(item)}
+                        style={[styles.removeChip, { backgroundColor: "#FEF2F2", borderColor: "#FECACA" }]}
+                        hitSlop={6}
+                      >
+                        <Ionicons name="skull-outline" size={13} color="#991B1B" />
+                        <Text style={[styles.removeChipText, { color: "#991B1B" }]}>Eliminar definitivo</Text>
+                      </TouchableOpacity>
+                    )
+                  )}
+
+                  {isEjecucion && (
+                    <TouchableOpacity
+                      onPress={() => setRemoveTarget(item)}
+                      style={[styles.removeChip, { backgroundColor: C.backgroundSecondary, borderColor: C.border }]}
+                      hitSlop={6}
+                    >
+                      <Ionicons name="folder-open-outline" size={13} color={C.textMuted} />
+                      <Text style={[styles.removeChipText, { color: C.textMuted }]}>Quitar</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              );
+            }}
             onRefresh={refetch}
             refreshing={isFetching}
             contentContainerStyle={{ paddingTop: 8, paddingBottom: isWeb ? 34 : insets.bottom + 90 }}
@@ -488,6 +582,28 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   removeChipText: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  confirmRow: {
+    marginHorizontal: 16,
+    marginTop: -2,
+    marginBottom: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    flexWrap: "wrap",
+  },
+  confirmText: { fontSize: 12, fontFamily: "Inter_400Regular", flex: 1, minWidth: 120 },
+  confirmBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: 70,
+  },
+  confirmBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   // Modal styles
   modalContainer: { flex: 1, paddingTop: 12 },
   modalHandle: {
