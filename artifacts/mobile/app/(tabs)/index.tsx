@@ -289,15 +289,28 @@ export default function HomeScreen() {
               Hola, {user?.name.split(" ")[0]}
             </Text>
           </View>
-          <View style={[styles.roleBadge, { backgroundColor: isAdmin ? C.navy : C.backgroundSecondary }]}>
-            <Ionicons
-              name={isAdmin ? "shield-outline" : "construct-outline"}
-              size={14}
-              color={isAdmin ? C.accent : C.textSecondary}
-            />
-            <Text style={[styles.roleText, { color: isAdmin ? C.accent : C.textSecondary }]}>
-              {isAdmin ? "Administrador" : "Ejecución"}
-            </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <TouchableOpacity
+              onPress={() => { q.refetch(); if (!isAdmin) adminMsgsQ.refetch(); }}
+              style={styles.headerRefreshBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              {q.isFetching ? (
+                <ActivityIndicator size="small" color={C.accent} />
+              ) : (
+                <Ionicons name="refresh-outline" size={20} color={C.textSecondary} />
+              )}
+            </TouchableOpacity>
+            <View style={[styles.roleBadge, { backgroundColor: isAdmin ? C.navy : C.backgroundSecondary }]}>
+              <Ionicons
+                name={isAdmin ? "shield-outline" : "construct-outline"}
+                size={14}
+                color={isAdmin ? C.accent : C.textSecondary}
+              />
+              <Text style={[styles.roleText, { color: isAdmin ? C.accent : C.textSecondary }]}>
+                {isAdmin ? "Administrador" : "Ejecución"}
+              </Text>
+            </View>
           </View>
         </View>
 
@@ -558,6 +571,13 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   roleText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  headerRefreshBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 
   // ── KPI ──────────────────────────────────────────────────────
   kpiRow: {

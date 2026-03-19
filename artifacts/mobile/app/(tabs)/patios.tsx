@@ -268,12 +268,25 @@ export default function PatiosScreen() {
           </TouchableOpacity>
         )}
         {isEjecucion && (
-          <TouchableOpacity
-            onPress={() => setShowAddModal(true)}
-            style={[styles.addBtn, { backgroundColor: C.accent }]}
-          >
-            <Ionicons name="add" size={22} color="#FFFFFF" />
-          </TouchableOpacity>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <TouchableOpacity
+              onPress={() => refetch()}
+              style={styles.refreshBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              {isFetching ? (
+                <ActivityIndicator size="small" color={C.accent} />
+              ) : (
+                <Ionicons name="refresh-outline" size={20} color={C.textSecondary} />
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setShowAddModal(true)}
+              style={[styles.addBtn, { backgroundColor: C.accent }]}
+            >
+              <Ionicons name="add" size={22} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
         )}
       </View>
 
@@ -416,6 +429,13 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  refreshBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
   },
