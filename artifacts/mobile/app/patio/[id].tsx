@@ -3,13 +3,12 @@ import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
-import React, { useLayoutEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -18,7 +17,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  TouchableWithoutFeedback,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -163,6 +161,16 @@ function EjecucionPatioView({ id }: { id: string }) {
   const [finishComment, setFinishComment] = useState("");
   const [finishing, setFinishing] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);
+
+  // Keyboard height — manual listener works reliably inside Modal on iOS
+  const [kbHeight, setKbHeight] = useState(0);
+  useEffect(() => {
+    const showEv = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEv = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const onShow = Keyboard.addListener(showEv, e => setKbHeight(e.endCoordinates.height));
+    const onHide = Keyboard.addListener(hideEv, () => setKbHeight(0));
+    return () => { onShow.remove(); onHide.remove(); };
+  }, []);
 
   // Messages modal state
   const [msgModal, setMsgModal] = useState<{ taskId: string; taskNombre: string } | null>(null);
@@ -594,15 +602,10 @@ function EjecucionPatioView({ id }: { id: string }) {
         animationType="slide"
         onRequestClose={() => { Keyboard.dismiss(); if (!finishing) setFinishModal(null); }}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={estilos.modalOverlay}
-        >
-          <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-            <View style={{ flex: 1 }} />
-          </TouchableWithoutFeedback>
+        <Pressable style={estilos.modalOverlay} onPress={Keyboard.dismiss}>
+          <Pressable onPress={e => e.stopPropagation()}>
           <ScrollView
-            style={{ backgroundColor: C.background, borderTopLeftRadius: 20, borderTopRightRadius: 20 }}
+            style={{ backgroundColor: C.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, marginBottom: kbHeight }}
             contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 14 }}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -672,7 +675,8 @@ function EjecucionPatioView({ id }: { id: string }) {
               }
             </TouchableOpacity>
           </ScrollView>
-        </KeyboardAvoidingView>
+          </Pressable>
+        </Pressable>
       </Modal>
 
       {/* Extra Activity Modal */}
