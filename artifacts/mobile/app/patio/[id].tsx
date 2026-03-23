@@ -8,6 +8,8 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Keyboard,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -16,6 +18,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  TouchableWithoutFeedback,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -35,6 +38,25 @@ import { StatusChip } from "@/components/StatusChip";
 import { ProgressBar } from "@/components/ProgressBar";
 import { TaskCard } from "@/components/TaskCard";
 import { TaskMessagesModal } from "@/components/TaskMessagesModal";
+
+async function getBase64FromUri(uri: string): Promise<string> {
+  if (Platform.OS === "web") {
+    const resp = await fetch(uri);
+    const blob = await resp.blob();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const res = reader.result as string;
+        resolve(res.split(",")[1] ?? res);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  } else {
+    const FS = await import("expo-file-system");
+    return (FS as any).readAsStringAsync(uri, { encoding: "base64" });
+  }
+}
 
 const CHECKLIST_RESULTS: { label: string; value: ChecklistResult; icon: string }[] = [
   { label: "Cumple", value: "cumple", icon: "checkmark-circle" },
@@ -228,30 +250,46 @@ function EjecucionPatioView({ id }: { id: string }) {
   };
 
   const handlePickFinishPhoto = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("Permiso requerido", "Se necesita acceso a fotos");
-      return;
+    if (Platform.OS !== "web") {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert("Permiso requerido", "Se necesita acceso a fotos");
+        return;
+      }
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.7,
       base64: true,
     });
-    if (!result.canceled && result.assets[0].base64) {
-      setFinishPhoto({ base64: result.assets[0].base64, uri: result.assets[0].uri });
+    if (!result.canceled && result.assets[0]) {
+      try {
+        const asset = result.assets[0];
+        const base64 = asset.base64 ?? await getBase64FromUri(asset.uri);
+        setFinishPhoto({ base64, uri: asset.uri });
+      } catch {
+        Alert.alert("Error", "No se pudo cargar la imagen, intenta de nuevo");
+      }
     }
   };
 
   const handleCameraFinishPhoto = async () => {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("Permiso requerido", "Se necesita acceso a cámara");
-      return;
+    if (Platform.OS !== "web") {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert("Permiso requerido", "Se necesita acceso a cámara");
+        return;
+      }
     }
     const result = await ImagePicker.launchCameraAsync({ quality: 0.7, base64: true });
-    if (!result.canceled && result.assets[0].base64) {
-      setFinishPhoto({ base64: result.assets[0].base64, uri: result.assets[0].uri });
+    if (!result.canceled && result.assets[0]) {
+      try {
+        const asset = result.assets[0];
+        const base64 = asset.base64 ?? await getBase64FromUri(asset.uri);
+        setFinishPhoto({ base64, uri: asset.uri });
+      } catch {
+        Alert.alert("Error", "No se pudo cargar la imagen, intenta de nuevo");
+      }
     }
   };
 
@@ -554,13 +592,25 @@ function EjecucionPatioView({ id }: { id: string }) {
         visible={!!finishModal}
         transparent
         animationType="slide"
-        onRequestClose={() => !finishing && setFinishModal(null)}
+        onRequestClose={() => { Keyboard.dismiss(); if (!finishing) setFinishModal(null); }}
       >
-        <View style={estilos.modalOverlay}>
-          <View style={[estilos.modalBox, { backgroundColor: C.background }]}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={estilos.modalOverlay}
+        >
+          <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+            <View style={{ flex: 1 }} />
+          </TouchableWithoutFeedback>
+          <ScrollView
+            style={{ backgroundColor: C.background, borderTopLeftRadius: 20, borderTopRightRadius: 20 }}
+            contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 14 }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
             <View style={estilos.modalHeader}>
               <Text style={[estilos.modalTitle, { color: C.text }]}>Finalizar Actividad</Text>
-              <TouchableOpacity onPress={() => !finishing && setFinishModal(null)}>
+              <TouchableOpacity onPress={() => { Keyboard.dismiss(); if (!finishing) setFinishModal(null); }}>
                 <Ionicons name="close" size={22} color={C.textMuted} />
               </TouchableOpacity>
             </View>
@@ -601,6 +651,9 @@ function EjecucionPatioView({ id }: { id: string }) {
               multiline
               numberOfLines={3}
               textAlignVertical="top"
+              returnKeyType="done"
+              blurOnSubmit
+              onSubmitEditing={Keyboard.dismiss}
             />
 
             {/* Confirm */}
@@ -618,8 +671,8 @@ function EjecucionPatioView({ id }: { id: string }) {
                   </>
               }
             </TouchableOpacity>
-          </View>
-        </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Extra Activity Modal */}
