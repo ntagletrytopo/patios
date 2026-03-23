@@ -296,8 +296,6 @@ function EjecucionPatioView({ id }: { id: string }) {
     );
   }
 
-  const isEnRevision = patio?.status === "en_revision" || patio?.status === "entregado" || patio?.status === "cerrado";
-
   const fmtDate = (iso: string | null | undefined) => {
     if (!iso) return null;
     return new Date(iso).toLocaleDateString("es-CL", { day: "2-digit", month: "short", year: "numeric" });
@@ -337,20 +335,6 @@ function EjecucionPatioView({ id }: { id: string }) {
           </View>
         </View>
       </View>
-
-      {/* En Revisión Banner */}
-      {isEnRevision && (
-        <View style={[estilos.banner, { backgroundColor: "#00778B" + "20", borderColor: "#00778B" }]}>
-          <Ionicons name="checkmark-circle" size={18} color="#00778B" />
-          <Text style={[estilos.bannerText, { color: "#00778B" }]}>
-            {patio?.status === "en_revision"
-              ? "Patio enviado para aprobación del administrador"
-              : patio?.status === "entregado" || patio?.status === "cerrado"
-                ? "¡Patio finalizado y aprobado!"
-                : "En revisión"}
-          </Text>
-        </View>
-      )}
 
       {/* Tasks List */}
       <ScrollView
@@ -473,7 +457,7 @@ function EjecucionPatioView({ id }: { id: string }) {
                 ) : null}
 
                 {/* Actions */}
-                {!isEnRevision && !isExtra && (
+                {!isExtra && (
                   <View style={[estilos.taskActions, { borderTopColor: C.border }]}>
                     {isPending && (
                       <TouchableOpacity
@@ -541,12 +525,11 @@ function EjecucionPatioView({ id }: { id: string }) {
               </View>
 
               {/* "+ Agregar actividad extra" between cards */}
-              {!isEnRevision && (
-                <TouchableOpacity
-                  onPress={() => openExtraModal(task.orden)}
-                  style={estilos.addExtraBtn}
-                  activeOpacity={0.7}
-                >
+              <TouchableOpacity
+                onPress={() => openExtraModal(task.orden)}
+                style={estilos.addExtraBtn}
+                activeOpacity={0.7}
+              >
                   <View style={[estilos.addExtraLine, { backgroundColor: C.border }]} />
                   <View style={[estilos.addExtraPill, { backgroundColor: C.backgroundSecondary, borderColor: C.border }]}>
                     <Ionicons name="add" size={13} color={C.textMuted} />
@@ -554,7 +537,6 @@ function EjecucionPatioView({ id }: { id: string }) {
                   </View>
                   <View style={[estilos.addExtraLine, { backgroundColor: C.border }]} />
                 </TouchableOpacity>
-              )}
             </View>
           );
         })}
@@ -881,9 +863,6 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
   const navigation = useNavigation();
 
   const [activeTab, setActiveTab] = useState<Tab>("overview");
-  const [submitModal, setSubmitModal] = useState(false);
-  const [obsText, setObsText] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteModal, setDeleteModal] = useState(false);
   const [adminMsgModal, setAdminMsgModal] = useState<{ taskId: string; taskNombre: string } | null>(null);
@@ -902,24 +881,6 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
   }, [patio]);
 
   const canEdit = isAdmin || patio?.responsableId === user?.id;
-  const canSubmitReview = canEdit && ["en_ejecucion", "observado"].includes(patio?.status ?? "");
-
-  const handleSubmitReview = async () => {
-    setSubmitting(true);
-    try {
-      await patiosApi.submitReview(id, obsText || undefined);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setSubmitModal(false);
-      setObsText("");
-      qc.invalidateQueries({ queryKey: ["patio", id] });
-      qc.invalidateQueries({ queryKey: ["patios"] });
-      qc.invalidateQueries({ queryKey: ["dashboard"] });
-    } catch (err: any) {
-      Alert.alert("Error", err.message);
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleDelete = () => setDeleteModal(true);
 
@@ -1112,15 +1073,6 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
               </View>
             )}
 
-            {canSubmitReview && (
-              <TouchableOpacity
-                onPress={() => setSubmitModal(true)}
-                style={[styles.submitBtn, { backgroundColor: C.accent }]}
-              >
-                <Ionicons name="send-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.submitBtnText}>Enviar a Revisión</Text>
-              </TouchableOpacity>
-            )}
           </View>
         )}
 
@@ -1198,45 +1150,6 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
                   ? <ActivityIndicator size="small" color="#FFFFFF" />
                   : <Text style={[styles.modalBtnText, { color: "#FFFFFF" }]}>Eliminar</Text>
                 }
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal visible={submitModal} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { backgroundColor: "#FFFFFF" }]}>
-            <Text style={[styles.modalTitle, { color: Colors.light.text }]}>Enviar a Revisión</Text>
-            <Text style={[styles.modalDesc, { color: Colors.light.textSecondary }]}>
-              El patio será enviado al administrador para su revisión y aprobación.
-            </Text>
-            <TextInput
-              style={[styles.obsInput, { borderColor: Colors.light.border, color: Colors.light.text }]}
-              value={obsText}
-              onChangeText={setObsText}
-              placeholder="Observaciones (opcional)"
-              placeholderTextColor={Colors.light.textMuted}
-              multiline
-              numberOfLines={3}
-            />
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                onPress={() => setSubmitModal(false)}
-                style={[styles.modalBtn, { backgroundColor: Colors.light.backgroundSecondary }]}
-              >
-                <Text style={[styles.modalBtnText, { color: Colors.light.text }]}>Cancelar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleSubmitReview}
-                disabled={submitting}
-                style={[styles.modalBtn, { backgroundColor: Colors.light.accent, flex: 1 }]}
-              >
-                {submitting ? (
-                  <ActivityIndicator color="#FFF" size="small" />
-                ) : (
-                  <Text style={[styles.modalBtnText, { color: "#FFFFFF" }]}>Enviar</Text>
-                )}
               </TouchableOpacity>
             </View>
           </View>

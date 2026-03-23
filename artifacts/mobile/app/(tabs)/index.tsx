@@ -341,7 +341,7 @@ export default function HomeScreen() {
                 />
               </View>
 
-              {/* KPI grid — segunda fila: Planificados / En Revisión / Finalizados / Atrasados */}
+              {/* KPI grid — segunda fila: Planificados / Finalizados / Atrasados */}
               <View style={styles.kpiGrid}>
                 <KpiCard
                   label="Planificados"
@@ -349,14 +349,6 @@ export default function HomeScreen() {
                   icon="calendar-outline"
                   color="#1971C2"
                   bg="#DBE4FF"
-                />
-                <KpiCard
-                  label="En Revisión"
-                  value={kpis.enRevision}
-                  icon="eye-outline"
-                  color="#6741D9"
-                  bg="#E5DBFF"
-                  accent={kpis.enRevision > 0}
                 />
                 <KpiCard
                   label="Finalizados"

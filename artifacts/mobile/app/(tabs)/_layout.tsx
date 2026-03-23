@@ -85,19 +85,7 @@ export default function TabLayout() {
       />
       <Tabs.Screen
         name="approvals"
-        options={
-          isAdmin
-            ? {
-                title: "Revisión",
-                tabBarIcon: ({ color }) =>
-                  isIOS ? (
-                    <SymbolView name="checkmark.seal" tintColor={color} size={22} />
-                  ) : (
-                    <Ionicons name="shield-checkmark-outline" size={22} color={color} />
-                  ),
-              }
-            : { href: null }
-        }
+        options={{ href: null }}
       />
       <Tabs.Screen
         name="mapa"

@@ -26,7 +26,6 @@ const STATUS_FILTERS: { label: string; value: PatioStatus | "all" }[] = [
   { label: "Todos", value: "all" },
   { label: "Planificado", value: "planificado" },
   { label: "Ejecución", value: "en_ejecucion" },
-  { label: "Revisión", value: "en_revision" },
   { label: "Observado", value: "observado" },
   { label: "Entregado", value: "entregado" },
 ];
