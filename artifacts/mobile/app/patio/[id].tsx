@@ -12,6 +12,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -143,11 +144,23 @@ function EjecucionPatioView({ id }: { id: string }) {
   const isWeb = Platform.OS === "web";
   const qc = useQueryClient();
 
-  const patioQ = useQuery({ queryKey: ["patio", id], queryFn: () => patiosApi.get(id) });
+  const patioQ = useQuery({ queryKey: ["patio", id], queryFn: () => patiosApi.get(id), staleTime: 0 });
   const tasksQ = useQuery({
     queryKey: ["tasks", "patio", id],
     queryFn: () => tasksApi.list({ patioId: id }),
+    staleTime: 0,
+    refetchInterval: 30_000,
   });
+
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["patio", id] }),
+      qc.invalidateQueries({ queryKey: ["tasks", "patio", id] }),
+    ]);
+    setRefreshing(false);
+  };
 
   const patio = patioQ.data;
   const tasks = [...(tasksQ.data ?? [])].sort((a, b) => a.orden - b.orden);
@@ -393,6 +406,7 @@ function EjecucionPatioView({ id }: { id: string }) {
         style={{ flex: 1 }}
         contentContainerStyle={{ padding: 16, paddingBottom: isWeb ? 24 : insets.bottom + 80 }}
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.accent} />}
       >
         {tasksQ.isLoading && (
           <View style={estilos.center}>
@@ -944,11 +958,22 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
   const [deleteModal, setDeleteModal] = useState(false);
   const [adminMsgModal, setAdminMsgModal] = useState<{ taskId: string; taskNombre: string } | null>(null);
 
-  const patioQ = useQuery({ queryKey: ["patio", id], queryFn: () => patiosApi.get(id) });
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["patio", id] }),
+      qc.invalidateQueries({ queryKey: ["tasks", "patio", id] }),
+    ]);
+    setRefreshing(false);
+  };
+
+  const patioQ = useQuery({ queryKey: ["patio", id], queryFn: () => patiosApi.get(id), staleTime: 0 });
   const tasksQ = useQuery({
     queryKey: ["tasks", "patio", id],
     queryFn: () => tasksApi.list({ patioId: id }),
-    enabled: activeTab === "tasks",
+    staleTime: 0,
+    refetchInterval: 30_000,
   });
 
   const patio = patioQ.data;
@@ -1104,6 +1129,7 @@ function AdminPatioDetailScreen({ id }: { id: string }) {
         style={styles.content}
         contentContainerStyle={{ padding: 16, paddingBottom: isWeb ? 34 : insets.bottom + 30 }}
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.light.accent} />}
       >
         {/* OVERVIEW */}
         {activeTab === "overview" && (
