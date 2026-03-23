@@ -471,14 +471,52 @@ export default function PatiosScreen() {
                   )}
 
                   {isEjecucion && (
-                    <TouchableOpacity
-                      onPress={() => setRemoveTarget(item)}
-                      style={[styles.removeChip, { backgroundColor: C.backgroundSecondary, borderColor: C.border }]}
-                      hitSlop={6}
-                    >
-                      <Ionicons name="folder-open-outline" size={13} color={C.textMuted} />
-                      <Text style={[styles.removeChipText, { color: C.textMuted }]}>Quitar</Text>
-                    </TouchableOpacity>
+                    <>
+                      {/* Delete — only if ejecución created this patio */}
+                      {item.createdBy === user?.id && (
+                        isSoftConfirming ? (
+                          <View style={[styles.confirmRow, { backgroundColor: C.backgroundSecondary, borderColor: C.border }]}>
+                            <Text style={[styles.confirmText, { color: C.text }]}>¿Eliminar este patio?</Text>
+                            <TouchableOpacity
+                              onPress={() => softDeleteMutation.mutate(item.id)}
+                              disabled={softDeleteMutation.isPending}
+                              style={[styles.confirmBtn, { backgroundColor: "#FEE2E2" }]}
+                            >
+                              {softDeleteMutation.isPending
+                                ? <ActivityIndicator size="small" color="#DC2626" />
+                                : <Text style={[styles.confirmBtnText, { color: "#DC2626" }]}>Eliminar</Text>
+                              }
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => setSoftDeleteTarget(null)}
+                              style={[styles.confirmBtn, { backgroundColor: C.backgroundSecondary, borderWidth: 1, borderColor: C.border }]}
+                            >
+                              <Text style={[styles.confirmBtnText, { color: C.textSecondary }]}>Cancelar</Text>
+                            </TouchableOpacity>
+                          </View>
+                        ) : (
+                          <TouchableOpacity
+                            onPress={() => setSoftDeleteTarget(item)}
+                            style={[styles.removeChip, { backgroundColor: "#FEF2F2", borderColor: "#FECACA" }]}
+                            hitSlop={6}
+                          >
+                            <Ionicons name="trash-outline" size={13} color="#DC2626" />
+                            <Text style={[styles.removeChipText, { color: "#DC2626" }]}>Eliminar</Text>
+                          </TouchableOpacity>
+                        )
+                      )}
+                      {/* Remove from portfolio — hidden while delete confirm is showing */}
+                      {!isSoftConfirming && (
+                        <TouchableOpacity
+                          onPress={() => setRemoveTarget(item)}
+                          style={[styles.removeChip, { backgroundColor: C.backgroundSecondary, borderColor: C.border }]}
+                          hitSlop={6}
+                        >
+                          <Ionicons name="folder-open-outline" size={13} color={C.textMuted} />
+                          <Text style={[styles.removeChipText, { color: C.textMuted }]}>Quitar</Text>
+                        </TouchableOpacity>
+                      )}
+                    </>
                   )}
                 </View>
               );
