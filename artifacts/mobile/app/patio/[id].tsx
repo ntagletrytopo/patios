@@ -258,6 +258,7 @@ function EjecucionPatioView({ id }: { id: string }) {
   };
 
   const handlePickFinishPhoto = async () => {
+    Keyboard.dismiss();
     if (Platform.OS !== "web") {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== "granted") {
@@ -270,6 +271,8 @@ function EjecucionPatioView({ id }: { id: string }) {
       quality: 0.7,
       base64: true,
     });
+    // iOS re-focuses TextInput after picker closes — dismiss keyboard immediately
+    setTimeout(Keyboard.dismiss, 50);
     if (!result.canceled && result.assets[0]) {
       try {
         const asset = result.assets[0];
@@ -282,6 +285,7 @@ function EjecucionPatioView({ id }: { id: string }) {
   };
 
   const handleCameraFinishPhoto = async () => {
+    Keyboard.dismiss();
     if (Platform.OS !== "web") {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== "granted") {
@@ -290,6 +294,8 @@ function EjecucionPatioView({ id }: { id: string }) {
       }
     }
     const result = await ImagePicker.launchCameraAsync({ quality: 0.7, base64: true });
+    // iOS re-focuses TextInput after picker closes — dismiss keyboard immediately
+    setTimeout(Keyboard.dismiss, 50);
     if (!result.canceled && result.assets[0]) {
       try {
         const asset = result.assets[0];
@@ -602,9 +608,9 @@ function EjecucionPatioView({ id }: { id: string }) {
         animationType="slide"
         onRequestClose={() => { Keyboard.dismiss(); if (!finishing) setFinishModal(null); }}
       >
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" }}>
-          {/* Tap dark area → dismiss keyboard (rendered first = behind modal content) */}
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={Keyboard.dismiss} />
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }}>
+          {/* Dark tap area above modal — flex:1 pushes modal to bottom, tapping here dismisses keyboard */}
+          <Pressable style={{ flex: 1 }} onPress={Keyboard.dismiss} />
 
           {/* Modal box — moves up by keyboard height */}
           <View style={{ marginBottom: kbHeight }}>
@@ -667,6 +673,8 @@ function EjecucionPatioView({ id }: { id: string }) {
                 multiline
                 numberOfLines={3}
                 textAlignVertical="top"
+                autoFocus={false}
+                onBlur={Keyboard.dismiss}
               />
 
               {/* Confirm */}
