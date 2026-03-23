@@ -602,81 +602,91 @@ function EjecucionPatioView({ id }: { id: string }) {
         animationType="slide"
         onRequestClose={() => { Keyboard.dismiss(); if (!finishing) setFinishModal(null); }}
       >
-        <Pressable style={estilos.modalOverlay} onPress={Keyboard.dismiss}>
-          <Pressable onPress={e => e.stopPropagation()}>
-          <ScrollView
-            style={{ backgroundColor: C.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, marginBottom: kbHeight }}
-            contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 14 }}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            bounces={false}
-          >
-            <View style={estilos.modalHeader}>
-              <Text style={[estilos.modalTitle, { color: C.text }]}>Finalizar Actividad</Text>
-              <TouchableOpacity onPress={() => { Keyboard.dismiss(); if (!finishing) setFinishModal(null); }}>
-                <Ionicons name="close" size={22} color={C.textMuted} />
-              </TouchableOpacity>
-            </View>
-            <Text style={[estilos.modalSub, { color: C.textMuted }]} numberOfLines={2}>
-              {finishModal?.taskNombre}
-            </Text>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" }}>
+          {/* Tap dark area → dismiss keyboard (rendered first = behind modal content) */}
+          <Pressable style={StyleSheet.absoluteFillObject} onPress={Keyboard.dismiss} />
 
-            {/* Photo */}
-            <Text style={[estilos.fieldLabel, { color: C.text }]}>Evidencia fotográfica *</Text>
-            {finishPhoto ? (
-              <View style={estilos.photoPreviewWrap}>
-                <Image source={{ uri: finishPhoto.uri }} style={estilos.photoPreview} />
-                <TouchableOpacity style={estilos.removePhoto} onPress={() => setFinishPhoto(null)}>
-                  <Ionicons name="close-circle" size={22} color={C.error} />
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <View style={estilos.photoRow}>
-                <TouchableOpacity style={[estilos.photoPicker, { borderColor: C.border }]} onPress={handleCameraFinishPhoto} activeOpacity={0.8}>
-                  <Ionicons name="camera-outline" size={22} color={C.textMuted} />
-                  <Text style={[estilos.photoPickerText, { color: C.textMuted }]}>Cámara</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={[estilos.photoPicker, { borderColor: C.border }]} onPress={handlePickFinishPhoto} activeOpacity={0.8}>
-                  <Ionicons name="image-outline" size={22} color={C.textMuted} />
-                  <Text style={[estilos.photoPickerText, { color: C.textMuted }]}>Galería</Text>
+          {/* Modal box — moves up by keyboard height */}
+          <View style={{ marginBottom: kbHeight }}>
+            {/* iOS-style "Listo" toolbar, visible only when keyboard is open */}
+            {kbHeight > 0 && (
+              <View style={estilos.kbToolbar}>
+                <TouchableOpacity onPress={Keyboard.dismiss} hitSlop={12}>
+                  <Text style={estilos.kbToolbarBtn}>Listo</Text>
                 </TouchableOpacity>
               </View>
             )}
 
-            {/* Comment */}
-            <Text style={[estilos.fieldLabel, { color: C.text }]}>Comentario (opcional)</Text>
-            <TextInput
-              style={[estilos.commentInput, { borderColor: C.border, color: C.text, backgroundColor: C.backgroundSecondary }]}
-              placeholder="Observaciones o novedades..."
-              placeholderTextColor={C.textMuted}
-              value={finishComment}
-              onChangeText={setFinishComment}
-              multiline
-              numberOfLines={3}
-              textAlignVertical="top"
-              returnKeyType="done"
-              blurOnSubmit
-              onSubmitEditing={Keyboard.dismiss}
-            />
-
-            {/* Confirm */}
-            <TouchableOpacity
-              onPress={handleConfirmFinish}
-              disabled={finishing || !finishPhoto}
-              style={[estilos.confirmBtn, { backgroundColor: finishing || !finishPhoto ? C.border : "#00778B" }]}
-              activeOpacity={0.8}
+            <ScrollView
+              style={{ backgroundColor: C.background, borderTopLeftRadius: 20, borderTopRightRadius: 20 }}
+              contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 14 }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              bounces={false}
             >
-              {finishing
-                ? <ActivityIndicator color="#FFF" size="small" />
-                : <>
-                    <Ionicons name="flag" size={16} color="#FFF" />
-                    <Text style={estilos.confirmBtnText}>Confirmar Finalización</Text>
-                  </>
-              }
-            </TouchableOpacity>
-          </ScrollView>
-          </Pressable>
-        </Pressable>
+              <View style={estilos.modalHeader}>
+                <Text style={[estilos.modalTitle, { color: C.text }]}>Finalizar Actividad</Text>
+                <TouchableOpacity onPress={() => { Keyboard.dismiss(); if (!finishing) setFinishModal(null); }}>
+                  <Ionicons name="close" size={22} color={C.textMuted} />
+                </TouchableOpacity>
+              </View>
+              <Text style={[estilos.modalSub, { color: C.textMuted }]} numberOfLines={2}>
+                {finishModal?.taskNombre}
+              </Text>
+
+              {/* Photo */}
+              <Text style={[estilos.fieldLabel, { color: C.text }]}>Evidencia fotográfica *</Text>
+              {finishPhoto ? (
+                <View style={estilos.photoPreviewWrap}>
+                  <Image source={{ uri: finishPhoto.uri }} style={estilos.photoPreview} />
+                  <TouchableOpacity style={estilos.removePhoto} onPress={() => setFinishPhoto(null)}>
+                    <Ionicons name="close-circle" size={22} color={C.error} />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View style={estilos.photoRow}>
+                  <TouchableOpacity style={[estilos.photoPicker, { borderColor: C.border }]} onPress={handleCameraFinishPhoto} activeOpacity={0.8}>
+                    <Ionicons name="camera-outline" size={22} color={C.textMuted} />
+                    <Text style={[estilos.photoPickerText, { color: C.textMuted }]}>Cámara</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[estilos.photoPicker, { borderColor: C.border }]} onPress={handlePickFinishPhoto} activeOpacity={0.8}>
+                    <Ionicons name="image-outline" size={22} color={C.textMuted} />
+                    <Text style={[estilos.photoPickerText, { color: C.textMuted }]}>Galería</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {/* Comment */}
+              <Text style={[estilos.fieldLabel, { color: C.text }]}>Comentario (opcional)</Text>
+              <TextInput
+                style={[estilos.commentInput, { borderColor: C.border, color: C.text, backgroundColor: C.backgroundSecondary }]}
+                placeholder="Observaciones o novedades..."
+                placeholderTextColor={C.textMuted}
+                value={finishComment}
+                onChangeText={setFinishComment}
+                multiline
+                numberOfLines={3}
+                textAlignVertical="top"
+              />
+
+              {/* Confirm */}
+              <TouchableOpacity
+                onPress={handleConfirmFinish}
+                disabled={finishing || !finishPhoto}
+                style={[estilos.confirmBtn, { backgroundColor: finishing || !finishPhoto ? C.border : "#00778B" }]}
+                activeOpacity={0.8}
+              >
+                {finishing
+                  ? <ActivityIndicator color="#FFF" size="small" />
+                  : <>
+                      <Ionicons name="flag" size={16} color="#FFF" />
+                      <Text style={estilos.confirmBtnText}>Confirmar Finalización</Text>
+                    </>
+                }
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
       </Modal>
 
       {/* Extra Activity Modal */}
@@ -904,6 +914,8 @@ const estilos = StyleSheet.create({
   commentInput: { borderWidth: 1, borderRadius: 10, padding: 12, fontSize: 13, fontFamily: "Inter_400Regular", minHeight: 72 },
   confirmBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, padding: 14, borderRadius: 12 },
   confirmBtnText: { color: "#FFF", fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  kbToolbar: { backgroundColor: "#F2F2F7", borderTopWidth: StyleSheet.hairlineWidth, borderColor: "#C8C8CC", paddingHorizontal: 16, paddingVertical: 10, alignItems: "flex-end" },
+  kbToolbarBtn: { color: "#007AFF", fontSize: 17, fontFamily: "Inter_600SemiBold" },
 });
 
 // ─── Admin Patio View ─────────────────────────────────────────────────────────
